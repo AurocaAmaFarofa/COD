@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CAMPOS_CARGA } from '../config/camposCarga.js'
 import CampoCarga from './CampoCarga.jsx'
 import ModalBase from './ModalBase.jsx'
+import BuscaClienteModal from './BuscaClienteModal.jsx'
 
 const dadosVazios = {
   cliente_id: '',
@@ -30,6 +31,13 @@ export default function NovaCargaModal({ catalogos, onClose, onCreate }) {
   const [erros, setErros] = useState({})
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  // Id do campo que está sendo pesquisado (ex.: 'cliente_id'); null = busca fechada.
+  const [campoBusca, setCampoBusca] = useState(null)
+
+  function selecionarNaBusca(clienteId) {
+    alterarCampo(campoBusca, clienteId)
+    setCampoBusca(null)
+  }
 
   function alterarCampo(campo, valor) {
     if (campo === 'cliente_id') {
@@ -81,6 +89,7 @@ export default function NovaCargaModal({ catalogos, onClose, onCreate }) {
   }
 
   return (
+    <>
     <ModalBase title="Nova carga" subtitle="Preencha os dados comerciais para iniciar a operação." onClose={onClose}>
       <form noValidate onSubmit={submit} className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -94,6 +103,7 @@ export default function NovaCargaModal({ catalogos, onClose, onCreate }) {
                 catalogos={catalogos}
                 carga={dados}
                 onChange={(value) => alterarCampo(field.id, value)}
+                onSearch={() => setCampoBusca(field.id)}
               />
             </div>
           ))}
@@ -107,5 +117,14 @@ export default function NovaCargaModal({ catalogos, onClose, onCreate }) {
         </div>
       </form>
     </ModalBase>
+    {campoBusca && (
+      <BuscaClienteModal
+        titulo={campoBusca === 'cliente_id' ? 'Buscar cliente' : 'Buscar destinatário'}
+        clientes={catalogos.clientes}
+        onSelecionar={selecionarNaBusca}
+        onFechar={() => setCampoBusca(null)}
+      />
+    )}
+    </>
   )
 }

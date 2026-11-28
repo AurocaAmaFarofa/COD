@@ -1,9 +1,14 @@
 import { CAMPOS_OBRIGATORIOS_CARGA } from './camposObrigatoriosCarga.js'
 
 const comercial = [
-  { id: 'cliente_id', label: 'Cliente', type: 'cliente' },
+  { id: 'cliente_id', label: 'Cliente', type: 'cliente', searchable: true },
   { id: 'local_embarque_id', label: 'Local de embarque', type: 'local' },
-  { id: 'destinatario_id', label: 'Destinatário', type: 'cliente' },
+  {
+    id: 'destinatario_id',
+    label: 'Destinatário',
+    type: 'cliente',
+    searchable: true,
+  },
   { id: 'dia_embarque', label: 'Dia do embarque', type: 'date' },
   {
     id: 'tolerancia_carregamento',
