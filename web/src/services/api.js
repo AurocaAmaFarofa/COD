@@ -4,13 +4,43 @@ export const USE_MOCK = true
 const API_BASE_URL = (import.meta.env?.VITE_API_URL ?? '/api').replace(/\/$/, '')
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, dados = null) {
     super(message)
     this.status = status
+    this.dados = dados
   }
 }
 
-export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
+// Ações sensíveis do admin pedem um código enviado por e-mail (RF17). Quando a API
+// responde "verificação necessária", chamamos o verificador registrado pela tela (abre o
+// modal do código) e, se o código for confirmado, repetimos o pedido uma vez.
+let verificador = null
+let verificacaoEmAndamento = null
+export function definirVerificador(funcao) {
+  verificador = funcao
+  return () => {
+    if (verificador === funcao) verificador = null
+  }
+}
+
+export async function apiRequest(path, opcoes = {}) {
+  try {
+    return await requisicao(path, opcoes)
+  } catch (error) {
+    if (error.status !== 403 || error.dados?.verificacao !== 'necessaria' || !verificador || opcoes.repetida) {
+      throw error
+    }
+    // Vários pedidos ao mesmo tempo compartilham um único modal.
+    verificacaoEmAndamento ??= Promise.resolve(verificador()).finally(() => {
+      verificacaoEmAndamento = null
+    })
+    const confirmado = await verificacaoEmAndamento
+    if (!confirmado) throw new ApiError('Ação cancelada: o código do e-mail não foi confirmado.', 403)
+    return requisicao(path, { ...opcoes, repetida: true })
+  }
+}
+
+async function requisicao(path, { method = 'GET', body, signal } = {}) {
   let response
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -28,12 +58,14 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
   if (!response.ok) {
     const texto = await response.text()
     let mensagem = texto
+    let dados = null
     try {
-      mensagem = JSON.parse(texto).erro ?? texto
+      dados = JSON.parse(texto)
+      mensagem = dados.erro ?? texto
     } catch {
       // resposta não é JSON
     }
-    throw new ApiError(mensagem || `Falha na API (${response.status})`, response.status)
+    throw new ApiError(mensagem || `Falha na API (${response.status})`, response.status, dados)
   }
 
   if (response.status === 204) return null

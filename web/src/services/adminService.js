@@ -12,6 +12,11 @@ function query(params = {}) {
 // Todas as rotas exigem administrador no servidor (/api/admin/*).
 export const adminApi = {
   resumo: () => apiRequest('/admin/resumo'),
+
+  // Código por e-mail para ações sensíveis (RF17).
+  statusVerificacao: () => apiRequest('/admin/verificacao'),
+  enviarCodigo: () => apiRequest('/admin/verificacao/enviar', { method: 'POST' }),
+  confirmarCodigo: (codigo) => apiRequest('/admin/verificacao/confirmar', { method: 'POST', body: { codigo } }),
   modulos: () => apiRequest('/admin/modulos'),
 
   listarUsuarios: (busca = '') => apiRequest(`/admin/usuarios${query({ busca })}`),
@@ -54,6 +59,9 @@ export const ROTULOS_EVENTOS = {
   allowlist_removido: 'Removido da allowlist',
   convite_gerado: 'Convite gerado',
   logout: 'Saiu do sistema',
+  codigo_enviado: 'Código enviado por e-mail',
+  codigo_confirmado: 'Código confirmado',
+  codigo_invalido: 'Código inválido',
 }
 
 export function rotuloEvento(evento) {

@@ -4,6 +4,7 @@ const cors = require('cors')
 const cookieParser = require('cookie-parser')
 const authRoutes = require('./routes/auth')
 const adminRoutes = require('./routes/admin')
+const { testarConexao } = require('./email/enviarEmail')
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -57,4 +58,5 @@ app.use((error, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`API rodando em http://localhost:${PORT}`)
+  testarConexao()
 })

@@ -149,8 +149,13 @@ export default function AdminAllowlist({ catalogo, usuarioLogado, notify }) {
     setMensagemAdicao('')
     try {
       const resposta = await adminApi.adicionarAllowlist({ email, modulos: modulosNovos })
-      notify('E-mail adicionado à allowlist. Alteração registrada no log.')
-      setConviteGerado(resposta.convite ? { email: resposta.email, ...resposta.convite } : null)
+      if (resposta.conviteEnviado) {
+        notify(`E-mail adicionado à allowlist. O convite foi enviado para ${resposta.email}.`)
+        setConviteGerado(null)
+      } else {
+        notify('E-mail adicionado à allowlist. Alteração registrada no log.')
+        setConviteGerado(resposta.convite ? { email: resposta.email, ...resposta.convite } : null)
+      }
       setMensagemAdicao(
         resposta.usuarioExiste
           ? 'Este e-mail já tem conta. Os módulos dela não mudam aqui: ajuste-os na aba Usuários.'
@@ -170,8 +175,12 @@ export default function AdminAllowlist({ catalogo, usuarioLogado, notify }) {
     setErro('')
     try {
       const resposta = await adminApi.gerarConvite(item.email)
-      setConviteGerado({ email: resposta.email, ...resposta.convite })
-      notify('Novo convite gerado. O código anterior deixou de valer.')
+      if (resposta.conviteEnviado) {
+        notify(`Novo convite enviado para ${resposta.email}. O código anterior deixou de valer.`)
+      } else {
+        setConviteGerado({ email: resposta.email, ...resposta.convite })
+        notify('Novo convite gerado. O código anterior deixou de valer.')
+      }
       carregar()
     } catch (error) {
       setErro(error.message)

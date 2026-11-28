@@ -10,8 +10,14 @@ export async function getMe() {
   }
 }
 
+// Retorna { usuario } quando entrou, ou { etapa: 'codigo', mensagem } quando a conta
+// foi bloqueada antes e o servidor mandou um código para o e-mail (RF18).
 export async function entrarComSenha(email, senha) {
-  const { usuario } = await apiRequest('/auth/login', { method: 'POST', body: { email, senha } })
+  return apiRequest('/auth/login', { method: 'POST', body: { email, senha } })
+}
+
+export async function confirmarCodigoLogin(email, senha, codigo) {
+  const { usuario } = await apiRequest('/auth/login/codigo', { method: 'POST', body: { email, senha, codigo } })
   return usuario
 }
 

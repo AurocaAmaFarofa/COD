@@ -3,6 +3,10 @@ const db = require('../db')
 const usuarios = require('./usuarios')
 
 const COOKIE = 'rtc_sessao'
+// Prova de que o admin confirmou um código por e-mail há pouco (RF17). Só vai para /api/admin.
+const COOKIE_VERIFICADO = 'rtc_verificado'
+const VERIFICADO_MINUTOS = 10
+const CAMINHO_VERIFICADO = '/api/admin'
 const DURACAO_HORAS = Number(process.env.SESSAO_HORAS || 8)
 // Algoritmo fixo: o servidor nunca aceita um token assinado de outra forma.
 const ALGORITMO = 'HS256'
@@ -32,6 +36,43 @@ function criarSessao(res, usuario) {
 
 function encerrarSessao(res) {
   res.clearCookie(COOKIE, opcoesCookie())
+  res.clearCookie(COOKIE_VERIFICADO, { ...opcoesCookie(), path: CAMINHO_VERIFICADO })
+}
+
+// ---------------------------------------------------------------------
+// Verificação recente (RF17): depois de confirmar o código do e-mail, o admin tem
+// alguns minutos para fazer ações sensíveis sem pedir outro código.
+// O cookie carrega a versão do token: logout ou troca de papel também o invalidam.
+// ---------------------------------------------------------------------
+function marcarVerificado(res, usuario) {
+  const token = jwt.sign(
+    { sub: String(usuario.id), v: usuario.token_versao ?? 0, tipo: 'acao_sensivel' },
+    process.env.JWT_SECRET,
+    { algorithm: ALGORITMO, expiresIn: `${VERIFICADO_MINUTOS}m` },
+  )
+  res.cookie(COOKIE_VERIFICADO, token, {
+    ...opcoesCookie(),
+    path: CAMINHO_VERIFICADO,
+    // strict: o cookie não acompanha nenhum pedido que comece em outro site.
+    sameSite: 'strict',
+    maxAge: VERIFICADO_MINUTOS * 60 * 1000,
+  })
+  return new Date(Date.now() + VERIFICADO_MINUTOS * 60 * 1000)
+}
+
+// Retorna quando a verificação expira (Date) ou null se não há verificação válida.
+function lerVerificacao(req) {
+  const token = req.cookies?.[COOKIE_VERIFICADO]
+  if (!token || !req.usuario) return null
+  try {
+    const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: [ALGORITMO] })
+    const valido = payload.tipo === 'acao_sensivel'
+      && payload.sub === String(req.usuario.id)
+      && payload.v === req.usuario.token_versao
+    return valido ? new Date(payload.exp * 1000) : null
+  } catch {
+    return null
+  }
 }
 
 function lerToken(req) {
@@ -96,4 +137,14 @@ function exigirAdmin(req, res, next) {
   next()
 }
 
-module.exports = { criarSessao, encerrarSessao, lerToken, revogarSessoes, verificarAcesso, exigirLogin, exigirAdmin }
+module.exports = {
+  criarSessao,
+  encerrarSessao,
+  lerToken,
+  revogarSessoes,
+  verificarAcesso,
+  exigirLogin,
+  exigirAdmin,
+  marcarVerificado,
+  lerVerificacao,
+}

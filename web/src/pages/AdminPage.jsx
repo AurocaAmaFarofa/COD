@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { definirVerificador } from '../services/api.js'
 import { adminApi, formatarDataHora, rotuloEvento } from '../services/adminService.js'
 import AdminUsuarios from '../components/admin/AdminUsuarios.jsx'
 import AdminAllowlist from '../components/admin/AdminAllowlist.jsx'
 import AdminLogs from '../components/admin/AdminLogs.jsx'
 import AdminDados from '../components/admin/AdminDados.jsx'
+import VerificacaoEmailModal from '../components/admin/VerificacaoEmailModal.jsx'
 
 const ABAS = [
   { id: 'visao', label: 'Visão geral' },
@@ -87,6 +89,27 @@ export default function AdminPage({ usuario, notify }) {
       .catch((error) => setErroCatalogo(error.message))
   }, [])
 
+  // Quando uma ação sensível pede o código do e-mail (RF17), abre o modal e espera a resposta.
+  const [verificando, setVerificando] = useState(false)
+  const resolverVerificacao = useRef(null)
+  useEffect(
+    () =>
+      definirVerificador(
+        () =>
+          new Promise((resolve) => {
+            resolverVerificacao.current = resolve
+            setVerificando(true)
+          }),
+      ),
+    [],
+  )
+  function concluirVerificacao(confirmado) {
+    setVerificando(false)
+    resolverVerificacao.current?.(confirmado)
+    resolverVerificacao.current = null
+    if (confirmado) notify('Código confirmado. Você pode fazer alterações pelos próximos 10 minutos.')
+  }
+
   return (
     <section className="space-y-6">
       <header className="cartao flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6">
@@ -130,6 +153,10 @@ export default function AdminPage({ usuario, notify }) {
       {aba === 'allowlist' && <AdminAllowlist catalogo={catalogo} usuarioLogado={usuario} notify={notify} />}
       {aba === 'logs' && <AdminLogs />}
       {aba === 'dados' && <AdminDados />}
+
+      {verificando && (
+        <VerificacaoEmailModal onConfirmado={() => concluirVerificacao(true)} onCancelar={() => concluirVerificacao(false)} />
+      )}
     </section>
   )
 }

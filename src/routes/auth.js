@@ -4,6 +4,9 @@ const { OAuth2Client } = require('google-auth-library')
 const usuarios = require('../auth/usuarios')
 const bloqueio = require('../auth/bloqueio')
 const convite = require('../auth/convite')
+const codigos = require('../auth/codigos')
+const db = require('../db')
+const { emailDisponivel } = require('../email/enviarEmail')
 const { auditar } = require('../auth/auditoria')
 const { criarSessao, encerrarSessao, lerToken, revogarSessoes, verificarAcesso, exigirLogin } = require('../auth/sessao')
 
@@ -30,6 +33,11 @@ async function contarFalha(alvo, motivo) {
   await auditar('login_negado', { email: alvo.email, ip: alvo.ip, detalhes: { motivo } })
   for (const chave of bloqueio.registrarFalha(alvo)) {
     await auditar('bloqueio', { email: alvo.email, ip: alvo.ip, detalhes: { chave } })
+    // Conta bloqueada (RF18): o próximo login com senha vai pedir código por e-mail.
+    // Fica no banco, então reiniciar o servidor não apaga a exigência.
+    if (chave.startsWith('email:')) {
+      await db.query('UPDATE usuarios SET exige_verificacao = TRUE WHERE email = $1', [alvo.email])
+    }
   }
 }
 
@@ -37,6 +45,10 @@ async function concluirLogin(req, res, usuario, metodo) {
   const acesso = await verificarAcesso(usuario)
   if (!acesso) return null
   bloqueio.limparFalhas({ email: usuario.email, ip: req.ip })
+  // Chegar aqui prova o e-mail (código por e-mail ou Google): a exigência cai.
+  if (usuario.exige_verificacao) {
+    await db.query('UPDATE usuarios SET exige_verificacao = FALSE WHERE id = $1', [usuario.id])
+  }
   criarSessao(res, acesso.usuario)
   await auditar('login_ok', { usuarioId: usuario.id, email: usuario.email, ip: req.ip, detalhes: { metodo } })
   return res.json({ usuario: usuarios.montarPerfil(acesso.usuario, acesso.modulos) })
@@ -115,26 +127,91 @@ router.post('/auth/cadastro', async (req, res) => {
 // ---------------------------------------------------------------------
 // Login com e-mail e senha
 // ---------------------------------------------------------------------
-router.post('/auth/login', async (req, res) => {
+// Confere bloqueio, e-mail e senha. Retorna { usuario, alvo } ou já responde o erro (null).
+async function conferirSenha(req, res) {
   const email = usuarios.normalizarEmail(req.body?.email)
   const senha = typeof req.body?.senha === 'string' ? req.body.senha : ''
   // E-mail acima do tamanho da coluna não existe; recusar antes evita que a tentativa
   // escape da auditoria (o INSERT falharia).
-  if (!email || !senha || email.length > 255) return res.status(400).json({ erro: 'Informe e-mail e senha.' })
+  if (!email || !senha || email.length > 255) {
+    res.status(400).json({ erro: 'Informe e-mail e senha.' })
+    return null
+  }
   const alvo = { email, ip: req.ip }
 
   const espera = bloqueio.tempoBloqueado(alvo)
-  if (espera) return responderBloqueio(res, espera)
+  if (espera) {
+    responderBloqueio(res, espera)
+    return null
+  }
 
   const usuario = await usuarios.buscarPorEmail(email)
   const senhaOk = await bcrypt.compare(senha.slice(0, 200), usuario?.senha_hash || HASH_FALSO)
 
   if (!usuario || !usuario.senha_hash || !senhaOk) {
     await contarFalha(alvo, 'credenciais_invalidas')
-    return res.status(401).json({ erro: MSG_LOGIN })
+    res.status(401).json({ erro: MSG_LOGIN })
+    return null
+  }
+  return { usuario, alvo }
+}
+
+router.post('/auth/login', async (req, res) => {
+  const conferido = await conferirSenha(req, res)
+  if (!conferido) return
+  const { usuario, alvo } = conferido
+
+  // Depois de um bloqueio, senha certa não basta: enviamos um código ao e-mail da conta
+  // (RF18). Sem servidor de e-mail em produção, segue o login normal (só o bloqueio vale).
+  if (usuario.exige_verificacao && emailDisponivel()) {
+    if (!(await verificarAcesso(usuario))) {
+      await contarFalha(alvo, 'sem_acesso')
+      return res.status(401).json({ erro: MSG_LOGIN })
+    }
+    const envio = await codigos.enviarCodigo({ email: usuario.email, nome: usuario.nome, finalidade: 'login_bloqueado' })
+    if (envio.ok) {
+      await auditar('codigo_enviado', { usuarioId: usuario.id, email: usuario.email, ip: req.ip, detalhes: { finalidade: 'login_bloqueado' } })
+      return res.status(202).json({
+        etapa: 'codigo',
+        mensagem: `Por segurança, enviamos um código de 6 dígitos para ${usuario.email}. Ele vale por ${codigos.VALIDADE_MINUTOS} minutos.`,
+      })
+    }
+    // "aguarde" = pediu outro código há menos de 1 minuto. Se o anterior ainda vale, é ele
+    // que a pessoa deve usar; se já foi usado ou esgotou as tentativas, ela espera e reenvia.
+    if (envio.erro === 'aguarde') {
+      const ativo = await codigos.temCodigoAtivo({ email: usuario.email, finalidade: 'login_bloqueado' })
+      return res.status(202).json({
+        etapa: 'codigo',
+        mensagem: ativo
+          ? 'Já enviamos um código há pouco. Confira seu e-mail (inclusive o spam).'
+          : `Por segurança, precisamos enviar um código para ${usuario.email}. Aguarde ${envio.esperaSegundos} segundos e clique em "reenvie o código".`,
+      })
+    }
+    return res.status(envio.erro === 'limite' ? 429 : 503).json({ erro: codigos.mensagemErroEnvio(envio) })
   }
 
   const resposta = await concluirLogin(req, res, usuario, 'senha')
+  if (!resposta) {
+    await contarFalha(alvo, 'sem_acesso')
+    return res.status(401).json({ erro: MSG_LOGIN })
+  }
+})
+
+// Segunda etapa do login depois de um bloqueio: senha de novo + código do e-mail.
+// Pedir a senha outra vez garante que o código sozinho não abre a conta.
+router.post('/auth/login/codigo', async (req, res) => {
+  const conferido = await conferirSenha(req, res)
+  if (!conferido) return
+  const { usuario, alvo } = conferido
+
+  const codigoOk = await codigos.conferirCodigo({ email: usuario.email, finalidade: 'login_bloqueado', codigo: req.body?.codigo })
+  if (!codigoOk) {
+    await contarFalha(alvo, 'codigo_invalido')
+    return res.status(401).json({ erro: 'Código inválido ou vencido. Peça um novo código.' })
+  }
+  await auditar('codigo_confirmado', { usuarioId: usuario.id, email: usuario.email, ip: req.ip, detalhes: { finalidade: 'login_bloqueado' } })
+
+  const resposta = await concluirLogin(req, res, usuario, 'senha+codigo')
   if (!resposta) {
     await contarFalha(alvo, 'sem_acesso')
     return res.status(401).json({ erro: MSG_LOGIN })

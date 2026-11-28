@@ -1,8 +1,10 @@
 const express = require('express')
 const db = require('../db')
-const { exigirLogin, exigirAdmin, revogarSessoes } = require('../auth/sessao')
+const { exigirLogin, exigirAdmin, revogarSessoes, marcarVerificado, lerVerificacao } = require('../auth/sessao')
 const convite = require('../auth/convite')
-const { registrarAcaoAdmin } = require('../auth/auditoria')
+const codigos = require('../auth/codigos')
+const { auditar, registrarAcaoAdmin } = require('../auth/auditoria')
+const { enviarEmail, emailDisponivel } = require('../email/enviarEmail')
 
 // Toda rota desta página exige login E papel de administrador (checado no servidor).
 const router = express.Router()
@@ -117,6 +119,79 @@ function escaparLike(valor) {
 }
 
 // ---------------------------------------------------------------------
+// Verificação por e-mail das ações sensíveis (RF17)
+// Mudar permissões, desativar contas e mexer na allowlist exigem um código enviado
+// ao e-mail do próprio admin. Assim, quem roubar só a sessão (o cookie) não consegue
+// dar acesso a si mesmo nem derrubar outros usuários.
+// ---------------------------------------------------------------------
+function exigirVerificacao(req, res, next) {
+  // Sem servidor de e-mail em produção não há como mandar o código: vale só o motivo.
+  if (!emailDisponivel()) return next()
+  if (lerVerificacao(req)) return next()
+  return res.status(403).json({
+    erro: 'Confirme com o código enviado ao seu e-mail para continuar.',
+    verificacao: 'necessaria',
+  })
+}
+
+router.get('/verificacao', (req, res) => {
+  const expiraEm = lerVerificacao(req)
+  res.json({ necessaria: emailDisponivel(), ativa: Boolean(expiraEm), expiraEm })
+})
+
+router.post('/verificacao/enviar', async (req, res) => {
+  const envio = await codigos.enviarCodigo({ email: req.usuario.email, nome: req.usuario.nome, finalidade: 'acao_sensivel' })
+  if (!envio.ok) return erro(res, envio.erro === 'envio' ? 503 : 429, codigos.mensagemErroEnvio(envio))
+  await auditar('codigo_enviado', { usuarioId: req.usuario.id, email: req.usuario.email, ip: req.ip, detalhes: { finalidade: 'acao_sensivel' } })
+  res.json({ email: req.usuario.email, validadeMinutos: codigos.VALIDADE_MINUTOS })
+})
+
+router.post('/verificacao/confirmar', async (req, res) => {
+  const ok = await codigos.conferirCodigo({ email: req.usuario.email, finalidade: 'acao_sensivel', codigo: req.body?.codigo })
+  if (!ok) {
+    await auditar('codigo_invalido', { usuarioId: req.usuario.id, email: req.usuario.email, ip: req.ip, detalhes: { finalidade: 'acao_sensivel' } })
+    return erro(res, 400, 'Código inválido ou vencido. Confira o e-mail ou peça um novo código.')
+  }
+  const expiraEm = marcarVerificado(res, req.usuario)
+  await auditar('codigo_confirmado', { usuarioId: req.usuario.id, email: req.usuario.email, ip: req.ip, detalhes: { finalidade: 'acao_sensivel' } })
+  res.json({ expiraEm })
+})
+
+// Manda o código do convite direto para a pessoa convidada. Retorna true se enviou.
+// Sem e-mail configurado, o código volta para o admin repassar (comportamento antigo).
+async function enviarConvitePorEmail(email, novoConvite) {
+  if (!emailDisponivel()) return false
+  const site = process.env.APP_URL ? ` Acesse ${process.env.APP_URL}, clique em "Criar conta" e use o código abaixo.` : ' Abra o site, clique em "Criar conta" e use o código abaixo.'
+  try {
+    await enviarEmail({
+      para: email,
+      assunto: 'Seu convite para o Kanban RTC',
+      titulo: 'Você foi convidado',
+      paragrafos: [
+        `Seu acesso ao sistema de gestão de cargas RTC foi liberado.${site}`,
+        `O código vale até ${new Date(novoConvite.expiraEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} e só pode ser usado uma vez.`,
+        'Se você tem conta Google com este e-mail, também pode simplesmente clicar em "Entrar com Google".',
+      ],
+      destaque: novoConvite.codigo,
+    })
+    return true
+  } catch (error) {
+    console.error('[e-mail] falha ao enviar convite:', error.message)
+    return false
+  }
+}
+
+// Resposta sobre o convite: { conviteEnviado: true, convite: { expiraEm } } quando foi por
+// e-mail (o código não volta para a tela) ou { convite: { codigo, expiraEm } } quando não.
+async function entregarConvite(email, novoConvite) {
+  if (!novoConvite) return { convite: null }
+  if (await enviarConvitePorEmail(email, novoConvite)) {
+    return { conviteEnviado: true, convite: { expiraEm: novoConvite.expiraEm } }
+  }
+  return { conviteEnviado: false, convite: novoConvite }
+}
+
+// ---------------------------------------------------------------------
 // Visão geral
 // ---------------------------------------------------------------------
 router.get('/resumo', async (req, res) => {
@@ -164,7 +239,7 @@ router.get('/usuarios/:id', async (req, res) => {
 })
 
 // Ativar/desativar e trocar papel. Desativar ou rebaixar exige motivo.
-router.patch('/usuarios/:id', async (req, res) => {
+router.patch('/usuarios/:id', exigirVerificacao, async (req, res) => {
   const id = idValido(req.params.id)
   if (!id) return erro(res, 400, 'Usuário inválido.')
   if (id === String(req.usuario.id)) return erro(res, 400, 'Você não pode alterar a própria conta por aqui.')
@@ -216,7 +291,7 @@ router.patch('/usuarios/:id', async (req, res) => {
 
 // Troca os módulos liberados ao usuário (usuario_modulo). Efeito imediato: verificarAcesso
 // revalida os módulos a cada requisição.
-router.put('/usuarios/:id/modulos', async (req, res) => {
+router.put('/usuarios/:id/modulos', exigirVerificacao, async (req, res) => {
   const id = idValido(req.params.id)
   if (!id) return erro(res, 400, 'Usuário inválido.')
   if (id === String(req.usuario.id)) return erro(res, 400, 'Você não pode alterar a própria conta por aqui.')
@@ -277,7 +352,7 @@ router.get('/modulos', async (req, res) => {
   res.json({ itens: await catalogoModulos() })
 })
 
-router.post('/allowlist', async (req, res) => {
+router.post('/allowlist', exigirVerificacao, async (req, res) => {
   const corpo = req.body ?? {}
   const email = texto(corpo.email, 255).toLowerCase()
   if (!EMAIL_REGEX.test(email)) return erro(res, 400, 'Informe um e-mail válido.')
@@ -307,8 +382,9 @@ router.post('/allowlist', async (req, res) => {
 
   if (resultado.status !== 201) return erro(res, resultado.status, resultado.erro)
   // Se a conta já existe, os módulos dela não mudam aqui (ajuste na aba Usuários).
-  // O código do convite só aparece nesta resposta: no banco fica apenas o hash.
-  res.status(201).json({ email, usuarioExiste: resultado.usuarioExiste, convite: resultado.convite })
+  // O convite vai por e-mail para a pessoa; só sem e-mail o código volta para o admin.
+  // No banco fica apenas o hash.
+  res.status(201).json({ email, usuarioExiste: resultado.usuarioExiste, ...(await entregarConvite(email, resultado.convite)) })
 })
 
 // Gera um novo código de convite (o anterior deixa de valer). Usado quando o código
@@ -335,10 +411,10 @@ router.post('/allowlist/:email/convite', async (req, res) => {
   })
 
   if (resultado.status !== 201) return erro(res, resultado.status, resultado.erro)
-  res.status(201).json({ email, convite: resultado.convite })
+  res.status(201).json({ email, ...(await entregarConvite(email, resultado.convite)) })
 })
 
-router.put('/allowlist/:email', async (req, res) => {
+router.put('/allowlist/:email', exigirVerificacao, async (req, res) => {
   const email = texto(req.params.email, 255).toLowerCase()
   if (email === req.usuario.email) return erro(res, 400, 'Você não pode alterar a própria permissão por aqui.')
 
@@ -372,7 +448,7 @@ router.put('/allowlist/:email', async (req, res) => {
 })
 
 // Remover da allowlist corta o acesso na hora: verificarAcesso confere a lista a cada requisição.
-router.delete('/allowlist/:email', async (req, res) => {
+router.delete('/allowlist/:email', exigirVerificacao, async (req, res) => {
   const email = texto(req.params.email, 255).toLowerCase()
   if (email === req.usuario.email) return erro(res, 400, 'Você não pode remover o próprio e-mail da allowlist.')
 
