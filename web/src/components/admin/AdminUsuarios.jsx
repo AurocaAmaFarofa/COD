@@ -65,7 +65,7 @@ function EditarUsuario({ usuario, catalogo, usuarioLogado, notify, onFechar, onS
       <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
         <form onSubmit={salvar} className="space-y-5">
           {ehVoce && (
-            <p className="rounded-lg bg-amber-300/15 px-3 py-2 text-sm text-amber-200">
+            <p className="aviso text-sm">
               Esta é a sua conta. Ela não pode ser alterada nesta tela.
             </p>
           )}

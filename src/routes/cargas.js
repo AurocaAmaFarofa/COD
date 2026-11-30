@@ -19,13 +19,18 @@ const CAMPOS = {
   cliente_id: { coluna: 'cliente_id', tipo: 'id', obrigatorio: true, rotulo: 'Cliente' },
   local_embarque_id: { coluna: 'local_embarque_id', tipo: 'id', obrigatorio: true, rotulo: 'Local de embarque' },
   destinatario_id: { coluna: 'destinatario_id', tipo: 'id', obrigatorio: true, rotulo: 'Destinatário' },
+  mercadoria_id: { coluna: 'mercadoria_id', tipo: 'id', obrigatorio: true, rotulo: 'Mercadoria' },
   dia_embarque: { coluna: 'dia_embarque', tipo: 'data', obrigatorio: true, rotulo: 'Dia do embarque' },
   tolerancia_carregamento: { coluna: 'tolerancia_carregamento', tipo: 'data', rotulo: 'Tolerância' },
   data_limite_entrega: { coluna: 'data_limite_entrega', tipo: 'data', obrigatorio: true, rotulo: 'Data limite de entrega' },
   tipo_carga: { coluna: 'tipo_carga', tipo: 'opcao', opcoes: ['Paletizada', 'Sacaria', 'Big Bag'], obrigatorio: true, rotulo: 'Tipo de carga' },
   tipo_carroceria: { coluna: 'tipo_carroceria', tipo: 'opcao', opcoes: ['Sider', 'Graneleiro', 'Grade Baixa', 'Baú'], obrigatorio: true, rotulo: 'Tipo de carroceria' },
-  peso_toneladas: { coluna: 'peso', tipo: 'numero', rotulo: 'Peso da carga' },
-  frete_empresa: { coluna: 'frete_empresa', tipo: 'numero', obrigatorio: true, rotulo: 'Frete empresa' },
+  // Frete empresa: "por tonelada" (frete bruto = peso em kg ÷ 1000 × R$ por tonelada) ou "fechada"
+  // (frete bruto digitado). Peso e R$/t só são obrigatórios no "por tonelada" (ver aplicarRegrasFrete).
+  frete_empresa_tipo: { coluna: 'frete_tipo', tipo: 'opcao', opcoes: ['por tonelada', 'fechada'], obrigatorio: true, rotulo: 'Frete empresa' },
+  peso_kg: { coluna: 'peso', tipo: 'numero', rotulo: 'Peso da carga (kg)' },
+  valor_tonelada: { coluna: 'valor_tonelada', tipo: 'numero', rotulo: 'R$ por tonelada' },
+  frete_bruto: { coluna: 'frete_bruto', tipo: 'numero', rotulo: 'Frete bruto' },
   frete_motorista: { coluna: 'frete_motorista', tipo: 'numero', obrigatorio: true, rotulo: 'Frete motorista' },
   pedagio_tipo: { coluna: 'pedagio_tipo', tipo: 'opcao', opcoes: ['incluso', '+ pedágio'], obrigatorio: true, rotulo: 'Pedágio' },
   valor_pedagio: { coluna: 'valor_pedagio', tipo: 'numero', rotulo: 'Valor do pedágio' },
@@ -40,20 +45,22 @@ const NUMERICOS = Object.keys(CAMPOS).filter((campo) => CAMPOS[campo].tipo === '
 const SQL_CARGAS = `
   SELECT c.id, lower(m.codigo) AS modulo_atual, c.status, c.criada_em, c.atualizada_em,
          cc.cliente_id::text, cc.local_embarque_id::text, cc.destinatario_id::text,
+         cc.mercadoria_id::text, me.nome AS mercadoria_nome,
          cc.dia_embarque, cc.tolerancia_carregamento, cc.data_limite_entrega,
-         cc.tipo_carga, cc.tipo_carroceria, cc.peso AS peso_toneladas,
-         cc.frete_empresa, cc.frete_motorista, cc.pedagio_tipo, cc.valor_pedagio, cc.rota,
+         cc.tipo_carga, cc.tipo_carroceria, cc.peso AS peso_kg,
+         cc.frete_tipo AS frete_empresa_tipo, cc.valor_tonelada, cc.frete_bruto, cc.frete_motorista, cc.pedagio_tipo, cc.valor_pedagio, cc.rota,
          cc.icms_tipo, cc.aliquota AS aliquota_icms, cc.taxa_descarga, cc.valor_descarga,
          cc.padrao_embarque_snapshot AS padrao_embarque
     FROM cargas c
     JOIN carga_comercial cc ON cc.carga_id = c.id
-    JOIN modulos m ON m.id = c.modulo_atual_id`
+    JOIN modulos m ON m.id = c.modulo_atual_id
+    LEFT JOIN mercadorias me ON me.id = cc.mercadoria_id`
 
 // Formato que o front usa: ids em texto, números como number e vazios como ''.
 function montarCarga(row) {
   const carga = { ...row, id: String(row.id) }
   for (const campo of NUMERICOS) carga[campo] = row[campo] == null ? '' : Number(row[campo])
-  for (const campo of ['tolerancia_carregamento', 'rota', 'taxa_descarga', 'padrao_embarque']) {
+  for (const campo of ['tolerancia_carregamento', 'rota', 'taxa_descarga', 'padrao_embarque', 'mercadoria_id', 'mercadoria_nome']) {
     carga[campo] = row[campo] ?? ''
   }
   return carga
@@ -114,8 +121,29 @@ function lerCampo(campo, valor) {
   }
 }
 
+// Frete empresa "por tonelada": exige peso (kg) e R$ por tonelada e calcula o frete bruto.
+// "fechada": o frete bruto é digitado e o R$ por tonelada não se aplica.
+function aplicarRegrasFrete(dados) {
+  if (dados.frete_empresa_tipo === 'por tonelada') {
+    exigir(dados.peso_kg, 'Preencha o campo "Peso da carga (kg)": o frete é por tonelada.')
+    exigir(dados.valor_tonelada, 'Preencha o campo "R$ por tonelada".')
+    dados.frete_bruto = Math.round((dados.peso_kg / 1000) * dados.valor_tonelada * 100) / 100
+  } else {
+    dados.valor_tonelada = null
+    exigir(dados.frete_bruto !== null && dados.frete_bruto !== undefined, 'Preencha o campo "Frete bruto".')
+  }
+  return dados
+}
+
 // Confere as ligações com os cadastros e devolve o padrão de embarque do local.
-async function conferirRelacoes(client, dados) {
+// mercadoriaAtual: a carga pode manter uma mercadoria que foi inativada depois.
+async function conferirRelacoes(client, dados, mercadoriaAtual = null) {
+  const { rows: mercadorias } = await client.query(
+    'SELECT 1 FROM mercadorias WHERE id = $1 AND (ativo OR id = $2::bigint)',
+    [dados.mercadoria_id, mercadoriaAtual],
+  )
+  exigir(mercadorias.length, 'Selecione uma mercadoria válida.')
+
   const { rows: clientes } = await client.query(
     'SELECT id::text, remetente, destinatario FROM clientes WHERE id = ANY($1::bigint[]) AND ativo',
     [[dados.cliente_id, dados.destinatario_id]],
@@ -165,14 +193,14 @@ router.get('/', tratar(async (req, res) => {
 // Registro das canceladas (a carga em si foi excluída, RF14). Alimenta o dashboard.
 router.get('/cancelamentos', tratar(async (req, res) => {
   const { rows } = await db.query(
-    `SELECT carga_id::text AS id, cliente_id::text, frete_empresa, motivo, cancelado_em
+    `SELECT carga_id::text AS id, cliente_id::text, frete_bruto, motivo, cancelado_em
        FROM cargas_canceladas
       WHERE cancelado_em >= now() - interval '13 months'
       ORDER BY cancelado_em DESC`,
   )
   res.json(rows.map((row) => ({
     ...row,
-    frete_empresa: row.frete_empresa == null ? 0 : Number(row.frete_empresa),
+    frete_bruto: row.frete_bruto == null ? 0 : Number(row.frete_bruto),
     motivo: row.motivo ?? '',
   })))
 }))
@@ -189,7 +217,9 @@ router.get('/:id', tratar(async (req, res) => {
 router.post('/', tratar(async (req, res) => {
   exigir(temModulo(req, 'comercial'), 'Somente usuários do Comercial podem criar cargas.', 403)
   const corpo = req.body ?? {}
-  const dados = Object.fromEntries(Object.keys(CAMPOS).map((campo) => [campo, lerCampo(campo, corpo[campo])]))
+  const dados = aplicarRegrasFrete(
+    Object.fromEntries(Object.keys(CAMPOS).map((campo) => [campo, lerCampo(campo, corpo[campo])])),
+  )
 
   const carga = await db.transacao(async (client) => {
     const padrao = await conferirRelacoes(client, dados)
@@ -233,12 +263,17 @@ router.patch('/:id', tratar(async (req, res) => {
     const atuais = Object.fromEntries(Object.keys(CAMPOS).map((campo) => [campo, antes[campo] === '' ? null : antes[campo]]))
     const novos = { ...atuais }
     for (const campo of enviados) novos[campo] = lerCampo(campo, corpo[campo])
+    // Obrigatórios valem para a carga inteira (ex.: carga antiga sem mercadoria pede o campo ao editar).
+    for (const [campo, regra] of Object.entries(CAMPOS)) {
+      exigir(!regra.obrigatorio || (novos[campo] !== null && novos[campo] !== ''), `Preencha o campo "${regra.rotulo}".`)
+    }
+    aplicarRegrasFrete(novos)
 
     const mudou = (campo) => String(novos[campo] ?? '') !== String(atuais[campo] ?? '')
     const alterados = Object.keys(CAMPOS).filter(mudou)
     if (!alterados.length) return antes
 
-    const padrao = await conferirRelacoes(client, novos)
+    const padrao = await conferirRelacoes(client, novos, atuais.mercadoria_id)
     const trocouLocal = mudou('local_embarque_id') || mudou('cliente_id')
     const sets = alterados.map((campo, i) => `${CAMPOS[campo].coluna} = $${i + 2}`)
     const valores = alterados.map((campo) => novos[campo])
@@ -302,9 +337,9 @@ router.post('/:id/cancelar', tratar(async (req, res) => {
     const carga = await buscarCarga(id, client, { travar: true })
     exigir(carga, 'Carga não encontrada.', 404)
     await client.query(
-      `INSERT INTO cargas_canceladas (carga_id, cliente_id, frete_empresa, motivo, cancelado_por)
+      `INSERT INTO cargas_canceladas (carga_id, cliente_id, frete_bruto, motivo, cancelado_por)
        VALUES ($1, $2, $3, $4, $5)`,
-      [id, carga.cliente_id, carga.frete_empresa === '' ? null : carga.frete_empresa, motivo, req.usuario.id],
+      [id, carga.cliente_id, carga.frete_bruto === '' ? null : carga.frete_bruto, motivo, req.usuario.id],
     )
     await client.query('DELETE FROM carga_comercial WHERE carga_id = $1', [id])
     await client.query('DELETE FROM cargas WHERE id = $1', [id])

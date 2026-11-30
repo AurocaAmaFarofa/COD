@@ -7,6 +7,9 @@ import { inputClass, labelClass } from './estilos.js'
 
 const motoristaVazio = () => ({ nome: '', cpf: '', telefone: '' })
 
+// Onde a pesquisa da lista procura.
+const textosMotorista = (item) => [item.nome, item.cpf, item.telefone, item.veiculo?.placa_cavalo]
+
 export default function CadastroMotoristas({ catalogos, onRefresh, notify }) {
   const [editingId, setEditingId] = useState(null)
   const [motorista, setMotorista] = useState(motoristaVazio)
@@ -90,9 +93,10 @@ export default function CadastroMotoristas({ catalogos, onRefresh, notify }) {
         erro={catalogos.error}
         onRefresh={onRefresh}
         vazio="Nenhum motorista cadastrado."
-        quantidade={catalogos.motoristas.length}
-      >
-        {catalogos.motoristas.map((item) => (
+        itens={catalogos.motoristas}
+        textos={textosMotorista}
+        placeholder="Pesquisar por nome, CPF ou placa"
+        renderItem={(item) => (
           <ItemCadastro
             key={item.id}
             titulo={item.nome}
@@ -103,8 +107,8 @@ export default function CadastroMotoristas({ catalogos, onRefresh, notify }) {
             onEditar={() => editar(item)}
             onExcluir={() => setExcluindo(item)}
           />
-        ))}
-      </ListaCadastro>
+        )}
+      />
 
       {excluindo && (
         <ExcluirDialog

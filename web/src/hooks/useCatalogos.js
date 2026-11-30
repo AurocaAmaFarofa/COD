@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { listarClientes } from '../services/clientesService.js'
 import { listarMotoristas, listarProprietarios, listarVeiculos } from '../services/frotaService.js'
+import { listarMercadorias } from '../services/mercadoriasService.js'
 
-const vazio = { clientes: [], motoristas: [], proprietarios: [], veiculos: [] }
+const vazio = { clientes: [], motoristas: [], proprietarios: [], veiculos: [], mercadorias: [] }
 
 export function useCatalogos() {
   const [dados, setDados] = useState(vazio)
@@ -13,13 +14,14 @@ export function useCatalogos() {
     setLoading(true)
     setError('')
     try {
-      const [clientes, motoristas, proprietarios, veiculos] = await Promise.all([
+      const [clientes, motoristas, proprietarios, veiculos, mercadorias] = await Promise.all([
         listarClientes(),
         listarMotoristas(),
         listarProprietarios(),
         listarVeiculos(),
+        listarMercadorias(),
       ])
-      setDados({ clientes, motoristas, proprietarios, veiculos })
+      setDados({ clientes, motoristas, proprietarios, veiculos, mercadorias })
     } catch (requestError) {
       setError(requestError.message || 'Não foi possível carregar os cadastros.')
     } finally {

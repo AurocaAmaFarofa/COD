@@ -29,6 +29,9 @@ const descricaoLocal = (local) =>
 
 const buscar = (termo, signal) => buscarCidades(termo, signal)
 
+// Onde a pesquisa da lista procura.
+const textosCliente = (item) => [item.nome, item.cnpj, item.email, ...item.contatos, ...item.locais.map((local) => local.descricao)]
+
 export default function CadastroClientes({ catalogos, onRefresh, notify }) {
   const [editingId, setEditingId] = useState(null)
   const [cliente, setCliente] = useState(clienteVazio)
@@ -202,9 +205,10 @@ export default function CadastroClientes({ catalogos, onRefresh, notify }) {
         erro={catalogos.error}
         onRefresh={onRefresh}
         vazio="Nenhum cliente cadastrado."
-        quantidade={catalogos.clientes.length}
-      >
-        {catalogos.clientes.map((item) => (
+        itens={catalogos.clientes}
+        textos={textosCliente}
+        placeholder="Pesquisar por nome, CNPJ, local ou telefone"
+        renderItem={(item) => (
           <ItemCadastro
             key={item.id}
             titulo={item.nome}
@@ -217,8 +221,8 @@ export default function CadastroClientes({ catalogos, onRefresh, notify }) {
             onEditar={() => editar(item)}
             onExcluir={() => setExcluindo(item)}
           />
-        ))}
-      </ListaCadastro>
+        )}
+      />
 
       {excluindo && (
         <ExcluirDialog

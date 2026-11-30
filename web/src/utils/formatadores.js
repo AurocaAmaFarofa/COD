@@ -9,6 +9,12 @@ export function nomeModulo(id) {
   return MODULOS_ATIVOS.find((modulo) => modulo.id === id)?.nome ?? id
 }
 
+// Peso da carga em kg: 9000 -> "9.000 kg".
+export function pesoKg(valor) {
+  if (valor == null || valor === '') return 'Sem peso'
+  return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(Number(valor))} kg`
+}
+
 export function moeda(valor) {
   if (valor == null || valor === '') return '—'
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(valor))

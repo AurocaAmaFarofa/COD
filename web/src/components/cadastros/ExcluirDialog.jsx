@@ -46,7 +46,7 @@ export default function ExcluirDialog({ titulo, nome, efeitos, onConfirmar, onCa
           {opcao('inativar', 'Deixar inativo', 'Some das listas, mas o histórico fica guardado. Cadastrar de novo o mesmo documento reativa o registro.')}
           {opcao('excluir', 'Excluir permanentemente', 'Apaga do sistema de vez. Não dá para desfazer.')}
         </fieldset>
-        {efeitos && <p className="text-xs text-amber-200">{efeitos}</p>}
+        {efeitos && <p className="aviso text-xs">{efeitos}</p>}
         {erro && <p role="alert" className="rounded-lg bg-rose-950/50 px-3 py-2 text-sm text-rose-200">{erro}</p>}
         <div className="flex justify-end gap-3">
           <button type="button" onClick={onCancelar} className="cursor-pointer rounded-lg px-4 py-2 text-sm text-slate-300 hover:bg-white/10">Voltar</button>

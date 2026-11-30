@@ -333,6 +333,95 @@ router.put('/clientes/:id', exigirLogin, tratar(async (req, res) => {
 }))
 
 // =====================================================================
+// MERCADORIAS: só o nome (em maiúsculas, sem repetir).
+// =====================================================================
+const montarMercadoria = (row) => ({ id: String(row.id), nome: row.nome })
+
+function lerMercadoria(corpo) {
+  const nome = lerNome(corpo.nome)
+  exigir(nome, 'Informe o nome da mercadoria.')
+  return { nome }
+}
+
+async function mercadoriaComNome(client, nome, ignorarId = null) {
+  const { rows } = await client.query(
+    'SELECT id, ativo FROM mercadorias WHERE lower(nome) = lower($1) AND ($2::bigint IS NULL OR id <> $2) FOR UPDATE',
+    [nome, ignorarId],
+  )
+  return rows[0] ?? null
+}
+
+router.get('/mercadorias', exigirLogin, tratar(async (req, res) => {
+  const { rows } = await db.query('SELECT id, nome FROM mercadorias WHERE ativo ORDER BY nome')
+  res.json(rows.map(montarMercadoria))
+}))
+
+// Nome de uma mercadoria inativa: o cadastro antigo é reativado.
+router.post('/mercadorias', exigirLogin, tratar(async (req, res) => {
+  const dados = lerMercadoria(req.body ?? {})
+  const resultado = await db.transacao(async (client) => {
+    const existente = await mercadoriaComNome(client, dados.nome)
+    exigir(!existente?.ativo, 'Já existe uma mercadoria com este nome.', 409)
+    const { rows } = existente
+      ? await client.query(
+        'UPDATE mercadorias SET nome = $1, ativo = TRUE, atualizado_em = now() WHERE id = $2 RETURNING id, nome',
+        [dados.nome, existente.id],
+      )
+      : await client.query('INSERT INTO mercadorias (nome) VALUES ($1) RETURNING id, nome', [dados.nome])
+    const mercadoria = montarMercadoria(rows[0])
+    await auditar(client, req, existente ? 'mercadoria_reativada' : 'mercadoria_criada', 'mercadoria', mercadoria.id, null, mercadoria)
+    return { mercadoria, reativado: Boolean(existente) }
+  })
+  res.status(201).json(resultado)
+}))
+
+router.put('/mercadorias/:id', exigirLogin, tratar(async (req, res) => {
+  const id = lerId(req.params.id, 'Mercadoria não encontrada.')
+  const dados = lerMercadoria(req.body ?? {})
+  const mercadoria = await db.transacao(async (client) => {
+    const { rows: atual } = await client.query('SELECT id, nome FROM mercadorias WHERE id = $1 AND ativo', [id])
+    exigir(atual[0], 'Mercadoria não encontrada.', 404)
+    const outra = await mercadoriaComNome(client, dados.nome, id)
+    exigir(!outra, outra?.ativo
+      ? 'Já existe uma mercadoria com este nome.'
+      : 'Este nome pertence a uma mercadoria inativa. Cadastre-a como nova para reativá-la.', 409)
+    const { rows } = await client.query(
+      'UPDATE mercadorias SET nome = $1, atualizado_em = now() WHERE id = $2 RETURNING id, nome',
+      [dados.nome, id],
+    )
+    const depois = montarMercadoria(rows[0])
+    await auditar(client, req, 'mercadoria_alterada', 'mercadoria', id, montarMercadoria(atual[0]), depois)
+    return depois
+  })
+  res.json(mercadoria)
+}))
+
+// Inativar: não pode estar em carga em andamento. Excluir: só se nunca foi usada em carga.
+router.delete('/mercadorias/:id', exigirLogin, tratar(async (req, res) => {
+  const id = lerId(req.params.id, 'Mercadoria não encontrada.')
+  const modo = lerModo(req.query.modo)
+  await db.transacao(async (client) => {
+    const { rows: atual } = await client.query('SELECT id, nome FROM mercadorias WHERE id = $1 AND ativo', [id])
+    exigir(atual[0], 'Mercadoria não encontrada.', 404)
+    const { rows: [uso] } = await client.query(
+      `SELECT count(*) FILTER (WHERE c.status = 'ativa')::int AS ativas, count(*)::int AS total
+         FROM carga_comercial cc JOIN cargas c ON c.id = cc.carga_id
+        WHERE cc.mercadoria_id = $1`,
+      [id],
+    )
+    exigir(!uso.ativas, `Esta mercadoria está em ${uso.ativas} carga(s) em andamento e não pode ser excluída nem inativada.`, 409)
+    if (modo === 'inativar') {
+      await client.query('UPDATE mercadorias SET ativo = FALSE, atualizado_em = now() WHERE id = $1', [id])
+    } else {
+      exigir(!uso.total, 'Esta mercadoria já foi usada em cargas: ela só pode ser inativada, para não apagar o histórico.', 409)
+      await client.query('DELETE FROM mercadorias WHERE id = $1', [id])
+    }
+    await auditar(client, req, modo === 'inativar' ? 'mercadoria_inativada' : 'mercadoria_excluida', 'mercadoria', id, montarMercadoria(atual[0]), null)
+  })
+  res.status(204).end()
+}))
+
+// =====================================================================
 // PROPRIETÁRIOS
 // =====================================================================
 function montarProprietario(row) {

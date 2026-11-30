@@ -1,21 +1,23 @@
 import { useState } from 'react'
-import { CAMPOS_CARGA } from '../config/camposCarga.js'
 import CampoCarga from './CampoCarga.jsx'
 import ModalBase from './ModalBase.jsx'
 import BuscaClienteModal from './BuscaClienteModal.jsx'
-import { clientesDoCampo } from '../utils/regras.js'
+import { aplicarFrete, camposObrigatoriosAusentes, camposVisiveis, clientesDoCampo } from '../utils/regras.js'
 
 const dadosVazios = {
   cliente_id: '',
   local_embarque_id: '',
   destinatario_id: '',
+  mercadoria_id: '',
   dia_embarque: '',
   tolerancia_carregamento: '',
   data_limite_entrega: '',
   tipo_carga: '',
   tipo_carroceria: '',
-  peso_toneladas: '',
-  frete_empresa: '',
+  frete_empresa_tipo: '',
+  peso_kg: '',
+  valor_tonelada: '',
+  frete_bruto: '',
   frete_motorista: '',
   pedagio_tipo: '',
   valor_pedagio: '',
@@ -58,7 +60,8 @@ export default function NovaCargaModal({ catalogos, onClose, onCreate }) {
         padrao_embarque: local?.padrao ?? '',
       }))
     } else {
-      setDados((atual) => ({ ...atual, [campo]: valor }))
+      // Tipo de frete, peso ou R$ por tonelada mudaram: recalcula o frete bruto.
+      setDados((atual) => aplicarFrete({ ...atual, [campo]: valor }))
     }
     setErros((atual) => ({ ...atual, [campo]: '' }))
     setError('')
@@ -66,9 +69,7 @@ export default function NovaCargaModal({ catalogos, onClose, onCreate }) {
 
   async function submit(event) {
     event.preventDefault()
-    const ausentes = CAMPOS_CARGA.comercial
-      .filter((field) => field.required && !String(dados[field.id] ?? '').trim())
-      .map((field) => field.id)
+    const ausentes = camposObrigatoriosAusentes(dados)
     if (ausentes.length) {
       setErros(Object.fromEntries(ausentes.map((campo) => [campo, 'Campo obrigatório.'])))
       return
@@ -78,7 +79,7 @@ export default function NovaCargaModal({ catalogos, onClose, onCreate }) {
     setLoading(true)
     try {
       const dadosNormalizados = { ...dados }
-      for (const campo of ['peso_toneladas', 'frete_empresa', 'frete_motorista', 'valor_pedagio', 'aliquota_icms', 'valor_descarga']) {
+      for (const campo of ['peso_kg', 'valor_tonelada', 'frete_bruto', 'frete_motorista', 'valor_pedagio', 'aliquota_icms', 'valor_descarga']) {
         dadosNormalizados[campo] = dados[campo] === '' ? null : Number(dados[campo])
       }
       await onCreate(dadosNormalizados)
@@ -94,7 +95,7 @@ export default function NovaCargaModal({ catalogos, onClose, onCreate }) {
     <ModalBase title="Nova carga" subtitle="Preencha os dados comerciais para iniciar a operação." onClose={onClose}>
       <form noValidate onSubmit={submit} className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          {CAMPOS_CARGA.comercial.map((field) => (
+          {camposVisiveis(dados).map((field) => (
             <div key={field.id} className={field.type === 'textarea' ? 'sm:col-span-2' : ''}>
               <CampoCarga
                 field={field}

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { MODULOS } from '../config/modulos.js'
+import { corDoModulo } from '../config/coresModulos.js'
 import CargaCard from '../components/CargaCard.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { usuarioPodeEditarModulo, validarMovimento } from '../utils/regras.js'
@@ -79,18 +80,20 @@ export default function KanbanPage({ cargas, catalogos, usuario, loading, error,
               onDrop={(event) => soltar(event, modulo.id)}
               aria-disabled={bloqueado || undefined}
               title={bloqueado ? 'Módulo ainda não liberado: não recebe cargas' : undefined}
-              className={`cartao min-w-[265px] rounded-3xl p-3 transition-all duration-200 ${
+              style={corDoModulo(modulo.id)}
+              className={`coluna-modulo min-w-[265px] rounded-3xl p-3 transition-all duration-200 ${
                 emAlvo ? 'ring-2 ring-sky-300/70 bg-rtc-blue/20' : ''
               } ${alvoInvalido || bloqueado ? 'opacity-60' : ''} ${bloqueado && arrastando ? 'cursor-not-allowed' : ''}`}
             >
               <header className="mb-3 flex items-center justify-between gap-2 px-2 pt-1">
                 <h2 className="flex min-w-0 items-center gap-2 text-sm font-bold text-white">
+                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ background: 'var(--cor)' }} />
                   <span className="truncate">{modulo.nome}</span>
                   {bloqueado && (
                     <span className="shrink-0 rounded-full border border-white/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rtc-mist/80">Em breve</span>
                   )}
                 </h2>
-                <span className="grid h-7 min-w-7 place-items-center rounded-full bg-white/15 px-2 text-xs font-bold text-white">{cargasDaColuna.length}</span>
+                <span className="etiqueta-modulo grid h-7 min-w-7 place-items-center rounded-full px-2 text-xs font-bold">{cargasDaColuna.length}</span>
               </header>
               <div className="space-y-3">
                 {cargasDaColuna.map((carga) => (

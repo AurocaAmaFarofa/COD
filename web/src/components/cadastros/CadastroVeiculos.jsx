@@ -18,6 +18,9 @@ const veiculoVazio = () => ({
 
 const textosMotorista = (motorista) => [motorista.nome, motorista.cpf]
 
+// Onde a pesquisa da lista procura.
+const textosVeiculo = (item) => [item.placa_cavalo, item.tipo_carroceria, ...item.carretas, item.motorista?.nome, item.motorista?.cpf, item.proprietario?.nome, item.proprietario?.codigo]
+
 export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
   const [editingId, setEditingId] = useState(null)
   const [veiculo, setVeiculo] = useState(veiculoVazio)
@@ -151,7 +154,7 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
             <button type="button" onClick={() => alterar('motorista_id', '')} className={`${botaoRemover} mt-2`}>Desvincular motorista</button>
           )}
           {outroCaminhao && (
-            <p className="mt-2 text-xs text-amber-200">
+            <p className="aviso mt-2 text-xs">
               {motorista.nome} está vinculado ao caminhão {outroCaminhao.placa_cavalo}. Ao salvar, ele sai de lá e fica só neste.
             </p>
           )}
@@ -188,9 +191,10 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
         erro={catalogos.error}
         onRefresh={onRefresh}
         vazio="Nenhum caminhão cadastrado."
-        quantidade={catalogos.veiculos.length}
-      >
-        {catalogos.veiculos.map((item) => (
+        itens={catalogos.veiculos}
+        textos={textosVeiculo}
+        placeholder="Pesquisar por placa, motorista ou proprietário"
+        renderItem={(item) => (
           <ItemCadastro
             key={item.id}
             titulo={`${mascaraPlaca(item.placa_cavalo)} · ${item.tipo_carroceria}`}
@@ -202,8 +206,8 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
             onEditar={() => editar(item)}
             onExcluir={() => setExcluindo(item)}
           />
-        ))}
-      </ListaCadastro>
+        )}
+      />
 
       {buscandoMotorista && (
         <BuscaModal

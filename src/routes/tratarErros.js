@@ -6,6 +6,7 @@ const DUPLICADOS = {
   clientes_cnpj_key: 'Já existe um cliente com este CNPJ.',
   motoristas_cpf_key: 'Já existe um motorista com este CPF.',
   proprietarios_codigo_key: 'Já existe um proprietário com este Código ATUA.',
+  uq_mercadorias_nome: 'Já existe uma mercadoria com este nome.',
   veiculos_placa_cavalo_key: 'Já existe um veículo com esta placa de cavalo.',
   veiculos_motorista_id_key: 'Este motorista já está vinculado a outro veículo.',
   veiculo_carretas_placa_key: 'Esta placa de carreta já está em outro veículo.',

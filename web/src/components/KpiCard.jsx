@@ -23,7 +23,9 @@ function useContador(alvo) {
     return () => cancelAnimationFrame(quadro)
   }, [alvo])
 
-  return atual
+  // Aba em segundo plano (ex.: espelhamento em outra janela) não roda requestAnimationFrame:
+  // sem isto o número ficava parado em 0. Nesse caso mostra o valor final direto.
+  return document.hidden ? alvo : atual
 }
 
 // Mini gráfico de linha com área, no rodapé do card.
@@ -60,22 +62,23 @@ export default function KpiCard({ titulo, valor, formatar = (n) => String(Math.r
 
   return (
     <article
-      className={`group relative overflow-hidden rounded-3xl p-5 shadow-xl shadow-black/20 transition duration-300 hover:-translate-y-1 ${
+      className={`relative overflow-hidden rounded-3xl p-5 shadow-xl shadow-black/20 ${
         destaque
-          ? 'bg-gradient-to-br from-rtc-blue via-rtc-blue/80 to-rtc-navy text-white'
+          ? // Branco fixo: no tema claro "text-white" vira azul-marinho e sumia no gradiente escuro.
+            'bg-gradient-to-br from-rtc-blue via-rtc-blue/80 to-rtc-navy text-[#ffffff]'
           : 'cartao text-white'
       }`}
     >
       <div className="flex items-start justify-between gap-3">
-        <p className={`text-xs font-bold uppercase tracking-[0.14em] ${destaque ? 'text-white/80' : 'text-rtc-mist/70'}`}>{titulo}</p>
-        <span className={`grid size-9 shrink-0 place-items-center rounded-2xl ${destaque ? 'bg-white/20' : 'bg-white/10 text-sky-200'}`}>
+        <p className={`text-xs font-bold uppercase tracking-[0.14em] ${destaque ? 'text-[#ffffff]/80' : 'text-rtc-mist/70'}`}>{titulo}</p>
+        <span className={`grid size-9 shrink-0 place-items-center rounded-2xl ${destaque ? 'bg-[#ffffff]/20' : 'bg-white/10 text-sky-200'}`}>
           {icone}
         </span>
       </div>
       <p className="mt-4 text-3xl font-extrabold tracking-tight tabular-nums sm:text-[2rem]">{formatar(animado)}</p>
-      {detalhe && <p className={`mt-2 text-xs ${destaque ? 'text-white/75' : 'text-rtc-mist/65'}`}>{detalhe}</p>}
+      {detalhe && <p className={`mt-2 text-xs ${destaque ? 'text-[#ffffff]/75' : 'text-rtc-mist/65'}`}>{detalhe}</p>}
       <Sparkline serie={serie} destaque={destaque} />
-      <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-8 size-28 rounded-full bg-white/[0.07] transition group-hover:scale-125" />
+      <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-8 size-28 rounded-full bg-white/[0.07]" />
     </article>
   )
 }

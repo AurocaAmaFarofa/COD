@@ -29,6 +29,15 @@
 
   /* Avisos (ex.: o que acontece ao excluir um cadastro). */
   --color-amber-200: #8a5300;
+
+  /* Erros e sucessos: os tons claros do Tailwind somem no fundo branco. */
+  --color-rose-100: #9f1239;
+  --color-rose-200: #b4232a;
+  --color-rose-300: #c0262d;
+  --color-emerald-100: #065f46;
+  --color-emerald-300: #047857;
+  --color-rose-950: #fde8ea;
+  --color-emerald-950: #e3f6ee;
 }
 
 /* Cores do tema claro (padrão). O tema escuro redefine as mesmas variáveis abaixo. */
@@ -42,6 +51,18 @@
   --vidro-forte: rgb(255 255 255 / 0.9);
   --campo: #f4f7fb;
   --texto: #0f2a4a;
+
+  /* Um tom de azul por módulo (Kanban, cartões, dashboard e Painel TV), do mais forte ao mais claro. */
+  --modulo-comercial: #1e3a8a;
+  --modulo-contratacao: #1d4ed8;
+  --modulo-gr: #2563eb;
+  --modulo-embarque: #3b82f6;
+  --modulo-documental: #60a5fa;
+
+  /* Caixa de aviso (substitui o texto amarelo solto, difícil de ler). */
+  --aviso-fundo: #fff6e5;
+  --aviso-borda: #f3c16b;
+  --aviso-texto: #6b3d00;
 }
 
 /* Tema escuro: troca as cores do texto, dos painéis e do fundo.
@@ -63,6 +84,22 @@ html[data-tema='escuro'] {
   --color-sky-300: #9cc4ee;
   --color-sky-400: #6c9fd6;
   --color-amber-200: #fde68a;
+  --color-rose-100: #ffe4e6;
+  --color-rose-200: #fecdd3;
+  --color-rose-300: #fda4af;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-300: #6ee7b7;
+  --color-rose-950: #4c0519;
+  --color-emerald-950: #022c22;
+  --tinta-coluna: 15%;
+  --modulo-comercial: #dbeafe;
+  --modulo-contratacao: #bfdbfe;
+  --modulo-gr: #93c5fd;
+  --modulo-embarque: #60a5fa;
+  --modulo-documental: #3b82f6;
+  --aviso-fundo: rgb(251 191 36 / 0.12);
+  --aviso-borda: rgb(251 191 36 / 0.4);
+  --aviso-texto: #fde68a;
   --fundo-base: #132a45a4;
   --vignette: rgba(12, 28, 48, 0.8);
   --vidro: rgba(15, 42, 74, 0.681);
@@ -190,6 +227,46 @@ input[type='datetime-local'] {
 .cartao-forte {
   background: var(--superficie);
   box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.35);
+}
+
+/* Coluna do Kanban (e etiquetas) com a cor do módulo: defina --cor no elemento. */
+.coluna-modulo {
+  background: color-mix(in srgb, var(--cor) var(--tinta-coluna, 9%), var(--superficie));
+  border: 1px solid color-mix(in srgb, var(--cor) 35%, transparent);
+}
+
+.texto-modulo {
+  color: var(--cor);
+}
+
+.etiqueta-modulo {
+  background: color-mix(in srgb, var(--cor) 16%, transparent);
+  color: var(--cor);
+}
+
+.marca-modulo {
+  border-left: 4px solid var(--cor);
+}
+
+/* Troca de tela do Painel TV. */
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Caixa de aviso, legível nos dois temas. */
+.aviso {
+  background: var(--aviso-fundo);
+  border: 1px solid var(--aviso-borda);
+  color: var(--aviso-texto);
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.75rem;
 }
 
 /* Logo branca da RTC escurecida para aparecer no tema claro. */

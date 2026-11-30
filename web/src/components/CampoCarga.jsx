@@ -31,6 +31,12 @@ function SelectField({
       value: local.id,
       label: local.descricao,
     }))
+  } else if (field.type === 'mercadoria') {
+    options = (catalogos.mercadorias ?? []).map((item) => ({ value: item.id, label: item.nome }))
+    // Carga antiga cuja mercadoria foi inativada: mantém o nome visível no campo.
+    if (value && !options.some((option) => option.value === value) && carga.mercadoria_nome) {
+      options.unshift({ value, label: carga.mercadoria_nome })
+    }
   } else if (field.type === 'select') {
     options = field.options.map((option) => ({ value: option, label: option }))
   }
@@ -125,7 +131,7 @@ export default function CampoCarga({
   const controlClass = controlDisabled ? classeBloqueada : classeEditavel
 
   const control =
-    ['cliente', 'local'].includes(field.type) || field.type === 'select' ? (
+    ['cliente', 'local', 'mercadoria'].includes(field.type) || field.type === 'select' ? (
       <SelectField
         field={{ ...field, error }}
         value={value}
@@ -174,6 +180,7 @@ export default function CampoCarga({
       {field.label}
       {field.required && <span className="ml-1 text-sky-300">*</span>}
       {control}
+      {field.dica && <span className="mt-1 block text-xs font-normal text-rtc-mist/70">{field.dica}</span>}
       {error && (
         <span
           id={`${field.id}-error`}

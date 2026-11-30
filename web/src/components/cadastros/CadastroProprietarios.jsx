@@ -7,6 +7,9 @@ import { inputClass, labelClass } from './estilos.js'
 
 const proprietarioVazio = () => ({ codigo: '', nome: '' })
 
+// Onde a pesquisa da lista procura.
+const textosProprietario = (item) => [item.nome, item.codigo]
+
 export default function CadastroProprietarios({ catalogos, onRefresh, notify }) {
   const [editingId, setEditingId] = useState(null)
   const [proprietario, setProprietario] = useState(proprietarioVazio)
@@ -83,9 +86,10 @@ export default function CadastroProprietarios({ catalogos, onRefresh, notify }) 
         erro={catalogos.error}
         onRefresh={onRefresh}
         vazio="Nenhum proprietário cadastrado."
-        quantidade={catalogos.proprietarios.length}
-      >
-        {catalogos.proprietarios.map((item) => (
+        itens={catalogos.proprietarios}
+        textos={textosProprietario}
+        placeholder="Pesquisar por nome ou Código ATUA"
+        renderItem={(item) => (
           <ItemCadastro
             key={item.id}
             titulo={item.nome}
@@ -97,8 +101,8 @@ export default function CadastroProprietarios({ catalogos, onRefresh, notify }) 
             }}
             onExcluir={() => setExcluindo(item)}
           />
-        ))}
-      </ListaCadastro>
+        )}
+      />
 
       {excluindo && (
         <ExcluirDialog

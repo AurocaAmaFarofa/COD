@@ -50,10 +50,11 @@ const TABELAS = {
     titulo: 'Carga comercial',
     sql: `SELECT cc.carga_id AS carga, m.nome AS modulo, cli.nome AS cliente,
                  l.nome_local || '-' || upper(ci.nome) || ' ' || ci.uf AS local_embarque,
-                 dest.nome AS destinatario, cc.dia_embarque AS embarque,
+                 dest.nome AS destinatario, me.nome AS mercadoria, cc.dia_embarque AS embarque,
                  cc.data_limite_entrega AS entrega_limite, cc.tipo_carga,
-                 cc.frete_empresa, cc.frete_motorista
+                 cc.frete_tipo AS frete_empresa, cc.frete_bruto, cc.frete_motorista
             FROM carga_comercial cc
+            LEFT JOIN mercadorias me ON me.id = cc.mercadoria_id
             JOIN cargas c ON c.id = cc.carga_id
             JOIN modulos m ON m.id = c.modulo_atual_id
             JOIN clientes cli ON cli.id = cc.cliente_id
@@ -65,6 +66,7 @@ const TABELAS = {
   cargas_canceladas: { titulo: 'Cargas canceladas', sql: 'SELECT * FROM cargas_canceladas', ordem: 'id' },
   cliente_contatos: { titulo: 'Contatos de clientes', sql: 'SELECT * FROM cliente_contatos', ordem: 'cliente_id, ordem' },
   motoristas: { titulo: 'Motoristas', sql: 'SELECT * FROM motoristas', ordem: 'id' },
+  mercadorias: { titulo: 'Mercadorias', sql: 'SELECT * FROM mercadorias', ordem: 'id' },
   proprietarios: { titulo: 'Proprietários', sql: 'SELECT * FROM proprietarios', ordem: 'id' },
   veiculos: { titulo: 'Veículos', sql: 'SELECT * FROM veiculos', ordem: 'id' },
   veiculo_carretas: { titulo: 'Carretas', sql: 'SELECT * FROM veiculo_carretas', ordem: 'veiculo_id, ordem' },

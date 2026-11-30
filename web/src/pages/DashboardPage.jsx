@@ -1,6 +1,7 @@
 import PainelMetricas from '../components/PainelMetricas.jsx'
 
 // Abre o Painel TV em uma nova guia, para espelhar na tela externa.
+// O botão usa branco fixo (text-[#ffffff]): no tema claro "text-white" vira azul-marinho e sumia no fundo.
 function abrirEspelhamento() {
   window.open(`${window.location.origin}/tv`, '_blank', 'noopener')
 }
@@ -27,8 +28,13 @@ export default function DashboardPage({ usuario, cargas, cancelamentos, catalogo
         <button
           type="button"
           onClick={abrirEspelhamento}
-          className="rounded-full bg-rtc-navy px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-rtc-navy/25 transition hover:brightness-110"
+          title="Abrir o Painel TV em uma nova guia"
+          className="flex cursor-pointer items-center gap-2 rounded-full bg-gradient-to-r from-rtc-blue to-rtc-navy px-5 py-2.5 text-sm font-bold text-[#ffffff] shadow-lg shadow-rtc-navy/25 transition hover:brightness-110"
         >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4">
+            <rect x="2" y="4" width="20" height="13" rx="2" />
+            <path d="M8 21h8M12 17v4" />
+          </svg>
           Espelhamento
         </button>
       </header>

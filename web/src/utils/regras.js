@@ -18,10 +18,37 @@ export function usuarioPodeEditarModulo(usuario, modulo) {
   )
 }
 
+const vazio = (valor) => !String(valor ?? '').trim()
+export const fretePorTonelada = (dados) => dados?.frete_empresa_tipo === 'por tonelada'
+
+// Campos do Comercial que aparecem para esta carga, com obrigatoriedade e bloqueio já resolvidos
+// conforme o tipo de frete (igual à regra do back-end, em src/routes/cargas.js).
+export function camposVisiveis(dados) {
+  const porTonelada = fretePorTonelada(dados)
+  return CAMPOS_CARGA.comercial
+    .filter((field) => field.id !== 'valor_tonelada' || porTonelada)
+    .map((field) => {
+      if (field.id === 'peso_kg') return { ...field, required: porTonelada }
+      if (field.id === 'frete_bruto' && porTonelada) {
+        return { ...field, required: false, readOnly: true, dica: 'Calculado: peso (kg) ÷ 1000 × R$ por tonelada' }
+      }
+      return field
+    })
+}
+
+// Recalcula o frete bruto no "por tonelada". Na "fechada", limpa o R$ por tonelada.
+export function aplicarFrete(dados) {
+  if (!fretePorTonelada(dados)) return { ...dados, valor_tonelada: '' }
+  const peso = Number(dados.peso_kg)
+  const valor = Number(dados.valor_tonelada)
+  const calculavel = !vazio(dados.peso_kg) && !vazio(dados.valor_tonelada) && peso > 0 && valor > 0
+  return { ...dados, frete_bruto: calculavel ? Math.round((peso / 1000) * valor * 100) / 100 : '' }
+}
+
 export function camposObrigatoriosAusentes(dados) {
-  return Object.entries(CAMPOS_OBRIGATORIOS_CARGA)
-    .filter(([campo, obrigatorio]) => obrigatorio && !String(dados[campo] ?? '').trim())
-    .map(([campo]) => campo)
+  return camposVisiveis(dados)
+    .filter((field) => field.required && vazio(dados[field.id]))
+    .map((field) => field.id)
 }
 
 function validarCamposComerciais(dados) {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CAMPOS_CARGA } from '../config/camposCarga.js'
 import { formatarData, nomeModulo } from '../utils/formatadores.js'
-import { camposObrigatoriosAusentes, podeEditarCamposDoModulo, usuarioPodeEditarModulo } from '../utils/regras.js'
+import { aplicarFrete, camposObrigatoriosAusentes, camposVisiveis, podeEditarCamposDoModulo, usuarioPodeEditarModulo } from '../utils/regras.js'
 import CampoCarga from './CampoCarga.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import ModalBase from './ModalBase.jsx'
@@ -14,17 +14,20 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
 
   const cliente = catalogos.clientes.find((item) => item.id === carga.cliente_id)
   const destinatario = catalogos.clientes.find((item) => item.id === carga.destinatario_id)
+  // Todos os campos do Comercial (para salvar) e só os que aparecem para este tipo de frete (na tela).
   const campos = CAMPOS_CARGA.comercial
+  const camposNaTela = camposVisiveis(draft)
   // Edita só se a carga estiver no Comercial e o usuário for do Comercial.
   const editavel = podeEditarCamposDoModulo(usuario, carga, 'comercial')
   const podeCancelar = usuarioPodeEditarModulo(usuario, 'comercial')
-  const mudou = campos.some(({ id }) => draft[id] !== carga[id])
+  const mudou = campos.some(({ id }) => String(draft[id] ?? '') !== String(carga[id] ?? ''))
 
   const detalhes = useMemo(() => [
     ['Criada em', formatarData(carga.criada_em)],
     ['Cliente', cliente?.nome ?? '—'],
     ['Local de embarque', cliente?.locais.find((local) => local.id === carga.local_embarque_id)?.descricao ?? '—'],
     ['Destinatário', destinatario?.nome ?? '—'],
+    ['Mercadoria', carga.mercadoria_nome || '—'],
     ['Data limite de entrega', formatarData(carga.data_limite_entrega)],
   ], [carga, cliente, destinatario])
 
@@ -48,7 +51,8 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
           padrao_embarque: local?.padrao ?? '',
         }
       }
-      return { ...atual, [campo]: valor }
+      // Tipo de frete, peso ou R$ por tonelada mudaram: recalcula o frete bruto.
+      return aplicarFrete({ ...atual, [campo]: valor })
     })
     setFieldErrors((atual) => ({ ...atual, [campo]: '' }))
     setError('')
@@ -101,7 +105,7 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
         subtitle={`${nomeModulo(carga.modulo_atual)} · ${carga.status === 'cancelada' ? 'Cancelada' : 'Em andamento'}`}
         onClose={onClose}
       >
-        <div className="mb-6 grid gap-3 rounded-xl border border-white/10 bg-white/5 p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mb-6 grid gap-3 rounded-xl border border-white/10 bg-white/5 p-4 sm:grid-cols-2 lg:grid-cols-3">
           {detalhes.map(([label, value]) => (
             <div key={label}>
               <p className="text-xs text-slate-400">{label}</p>
@@ -119,7 +123,7 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
               </span>
             </header>
             <div className="grid gap-4 sm:grid-cols-2">
-              {campos.map((field) => (
+              {camposNaTela.map((field) => (
                 <div key={field.id} className={field.type === 'textarea' ? 'sm:col-span-2' : ''}>
                   <CampoCarga
                     field={field}

@@ -9,6 +9,7 @@ const comercial = [
     type: 'cliente',
     searchable: true,
   },
+  { id: 'mercadoria_id', label: 'Mercadoria', type: 'mercadoria' },
   { id: 'dia_embarque', label: 'Dia do embarque', type: 'date' },
   {
     id: 'tolerancia_carregamento',
@@ -28,8 +29,16 @@ const comercial = [
     type: 'select',
     options: ['Sider', 'Graneleiro', 'Grade Baixa', 'Baú'],
   },
-  { id: 'peso_toneladas', label: 'Peso da carga', type: 'number' },
-  { id: 'frete_empresa', label: 'Frete empresa', type: 'currency' },
+  {
+    id: 'frete_empresa_tipo',
+    label: 'Frete empresa',
+    type: 'select',
+    options: ['por tonelada', 'fechada'],
+  },
+  { id: 'peso_kg', label: 'Peso da carga (kg)', type: 'number' },
+  // Só aparece no frete "por tonelada" (ver camposVisiveis em utils/regras.js).
+  { id: 'valor_tonelada', label: 'R$ por tonelada', type: 'currency' },
+  { id: 'frete_bruto', label: 'Frete bruto', type: 'currency' },
   { id: 'frete_motorista', label: 'Frete motorista', type: 'currency' },
   {
     id: 'pedagio_tipo',

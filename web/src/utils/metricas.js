@@ -1,6 +1,6 @@
 import { dataLocalISO, mesAnterior, prefixoMes } from './datas.js'
 
-const somaFrete = (lista) => lista.reduce((total, item) => total + Number(item.frete_empresa || 0), 0)
+const somaFrete = (lista) => lista.reduce((total, item) => total + Number(item.frete_bruto || 0), 0)
 
 // Indicadores do dashboard, calculados sobre as cargas em andamento e o registro de cancelamentos.
 // Usa a data de embarque para os valores financeiros e a data de cancelamento para as perdidas.

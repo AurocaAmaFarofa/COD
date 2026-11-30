@@ -214,7 +214,7 @@ export default function AdminAllowlist({ catalogo, usuarioLogado, notify }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-amber-200">{mensagemAdicao}</p>
+          {mensagemAdicao ? <p className="aviso text-sm">{mensagemAdicao}</p> : <span />}
           <button
             type="submit"
             disabled={adicionando || !modulosNovos.length}
@@ -249,7 +249,7 @@ export default function AdminAllowlist({ catalogo, usuarioLogado, notify }) {
               return (
                 <tr key={item.email} className="border-t border-white/10">
                   <td className="px-4 py-3 font-semibold text-white">
-                    {item.email} {ehVoce && <span className="text-xs font-normal text-amber-200">(você)</span>}
+                    {item.email} {ehVoce && <span className="ml-1 rounded-full bg-sky-300/15 px-2 py-0.5 text-xs font-semibold text-sky-300">você</span>}
                   </td>
                   <td className="px-4 py-3 text-xs text-rtc-mist">{item.modulos?.join(', ') || '—'}</td>
                   <td className="px-4 py-3 text-xs text-rtc-mist">
