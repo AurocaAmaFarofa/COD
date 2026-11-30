@@ -4,6 +4,8 @@ const cors = require('cors')
 const cookieParser = require('cookie-parser')
 const authRoutes = require('./routes/auth')
 const adminRoutes = require('./routes/admin')
+const cargasRoutes = require('./routes/cargas')
+const cadastrosRoutes = require('./routes/cadastros')
 const { testarConexao } = require('./email/enviarEmail')
 
 const app = express()
@@ -43,6 +45,8 @@ app.get('/health', (req, res) => {
 
 app.use('/api', authRoutes)
 app.use('/api/admin', adminRoutes)
+app.use('/api/cargas', cargasRoutes)
+app.use('/api', cadastrosRoutes)
 
 app.use((req, res) => {
   res.status(404).json({ erro: 'Rota não encontrada.' })

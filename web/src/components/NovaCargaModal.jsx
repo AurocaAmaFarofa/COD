@@ -3,6 +3,7 @@ import { CAMPOS_CARGA } from '../config/camposCarga.js'
 import CampoCarga from './CampoCarga.jsx'
 import ModalBase from './ModalBase.jsx'
 import BuscaClienteModal from './BuscaClienteModal.jsx'
+import { clientesDoCampo } from '../utils/regras.js'
 
 const dadosVazios = {
   cliente_id: '',
@@ -120,7 +121,7 @@ export default function NovaCargaModal({ catalogos, onClose, onCreate }) {
     {campoBusca && (
       <BuscaClienteModal
         titulo={campoBusca === 'cliente_id' ? 'Buscar cliente' : 'Buscar destinatário'}
-        clientes={catalogos.clientes}
+        clientes={clientesDoCampo(catalogos.clientes, campoBusca)}
         onSelecionar={selecionarNaBusca}
         onFechar={() => setCampoBusca(null)}
       />

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MODULOS_ATIVOS } from '../config/modulos.js'
+import { MODULOS } from '../config/modulos.js'
 import CargaCard from '../components/CargaCard.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { usuarioPodeEditarModulo, validarMovimento } from '../utils/regras.js'
@@ -55,10 +55,12 @@ export default function KanbanPage({ cargas, catalogos, usuario, loading, error,
       {error && <div role="alert" className="rounded-2xl border border-rose-300/20 bg-rose-950/40 px-4 py-3 text-sm text-rose-200">{error}</div>}
       {loading && <p className="text-sm text-rtc-mist/70">Atualizando cargas...</p>}
 
-      <div className="grid gap-4 overflow-x-auto pb-4 md:grid-cols-2">
-        {MODULOS_ATIVOS.map((modulo) => {
+      {/* Os 5 módulos aparecem; os que ainda não foram liberados não recebem cargas. */}
+      <div className="grid auto-cols-[minmax(265px,1fr)] grid-flow-col gap-4 overflow-x-auto pb-4">
+        {MODULOS.map((modulo) => {
           const cargasDaColuna = cargas.filter((carga) => carga.modulo_atual === modulo.id)
-          const alvoValido = arrastando && arrastando.modulo_atual !== modulo.id && movimentoPermitido(usuario, arrastando, modulo.id)
+          const bloqueado = !modulo.habilitado
+          const alvoValido = !bloqueado && arrastando && arrastando.modulo_atual !== modulo.id && movimentoPermitido(usuario, arrastando, modulo.id)
           const alvoInvalido = arrastando && arrastando.modulo_atual !== modulo.id && !alvoValido
           const emAlvo = colunaAlvo === modulo.id
 
@@ -75,12 +77,19 @@ export default function KanbanPage({ cargas, catalogos, usuario, loading, error,
                 if (!event.currentTarget.contains(event.relatedTarget)) setColunaAlvo(null)
               }}
               onDrop={(event) => soltar(event, modulo.id)}
+              aria-disabled={bloqueado || undefined}
+              title={bloqueado ? 'Módulo ainda não liberado: não recebe cargas' : undefined}
               className={`cartao min-w-[265px] rounded-3xl p-3 transition-all duration-200 ${
                 emAlvo ? 'ring-2 ring-sky-300/70 bg-rtc-blue/20' : ''
-              } ${alvoInvalido ? 'opacity-70' : ''}`}
+              } ${alvoInvalido || bloqueado ? 'opacity-60' : ''} ${bloqueado && arrastando ? 'cursor-not-allowed' : ''}`}
             >
               <header className="mb-3 flex items-center justify-between gap-2 px-2 pt-1">
-                <h2 className="text-sm font-bold text-white">{modulo.nome}</h2>
+                <h2 className="flex min-w-0 items-center gap-2 text-sm font-bold text-white">
+                  <span className="truncate">{modulo.nome}</span>
+                  {bloqueado && (
+                    <span className="shrink-0 rounded-full border border-white/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rtc-mist/80">Em breve</span>
+                  )}
+                </h2>
                 <span className="grid h-7 min-w-7 place-items-center rounded-full bg-white/15 px-2 text-xs font-bold text-white">{cargasDaColuna.length}</span>
               </header>
               <div className="space-y-3">
@@ -89,6 +98,7 @@ export default function KanbanPage({ cargas, catalogos, usuario, loading, error,
                     key={carga.id}
                     carga={carga}
                     cliente={catalogos.clientes.find((item) => item.id === carga.cliente_id)}
+                    destinatario={catalogos.clientes.find((item) => item.id === carga.destinatario_id)}
                     podeArrastar={usuarioPodeEditarModulo(usuario, carga.modulo_atual)}
                     arrastando={arrastando?.id === carga.id}
                     onDragStart={(event) => {
@@ -105,7 +115,7 @@ export default function KanbanPage({ cargas, catalogos, usuario, loading, error,
                 ))}
                 {!cargasDaColuna.length && (
                   <p className={`rounded-2xl border border-dashed px-3 py-8 text-center text-xs ${emAlvo ? 'border-sky-300 text-sky-200' : 'border-white/15 text-rtc-mist/60'}`}>
-                    {emAlvo ? 'Solte aqui' : 'Nenhuma carga neste módulo'}
+                    {emAlvo ? 'Solte aqui' : bloqueado ? 'Módulo ainda não liberado' : 'Nenhuma carga neste módulo'}
                   </p>
                 )}
                 {emAlvo && cargasDaColuna.length > 0 && (

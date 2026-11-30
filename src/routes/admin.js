@@ -45,7 +45,29 @@ const TABELAS = {
   locais_embarque: { titulo: 'Locais de embarque', sql: 'SELECT * FROM locais_embarque', ordem: 'id' },
   padroes_embarque: { titulo: 'Padrões de embarque', sql: 'SELECT * FROM padroes_embarque', ordem: 'local_embarque_id' },
   cargas: { titulo: 'Cargas', sql: 'SELECT * FROM cargas', ordem: 'id' },
-  carga_comercial: { titulo: 'Carga comercial', sql: 'SELECT * FROM carga_comercial', ordem: 'carga_id' },
+  // Só o essencial da carga, com nomes no lugar dos ids.
+  carga_comercial: {
+    titulo: 'Carga comercial',
+    sql: `SELECT cc.carga_id AS carga, m.nome AS modulo, cli.nome AS cliente,
+                 l.nome_local || '-' || upper(ci.nome) || ' ' || ci.uf AS local_embarque,
+                 dest.nome AS destinatario, cc.dia_embarque AS embarque,
+                 cc.data_limite_entrega AS entrega_limite, cc.tipo_carga,
+                 cc.frete_empresa, cc.frete_motorista
+            FROM carga_comercial cc
+            JOIN cargas c ON c.id = cc.carga_id
+            JOIN modulos m ON m.id = c.modulo_atual_id
+            JOIN clientes cli ON cli.id = cc.cliente_id
+            JOIN clientes dest ON dest.id = cc.destinatario_id
+            JOIN locais_embarque l ON l.id = cc.local_embarque_id
+            JOIN cidades ci ON ci.id = l.cidade_id`,
+    ordem: 'cc.carga_id',
+  },
+  cargas_canceladas: { titulo: 'Cargas canceladas', sql: 'SELECT * FROM cargas_canceladas', ordem: 'id' },
+  cliente_contatos: { titulo: 'Contatos de clientes', sql: 'SELECT * FROM cliente_contatos', ordem: 'cliente_id, ordem' },
+  motoristas: { titulo: 'Motoristas', sql: 'SELECT * FROM motoristas', ordem: 'id' },
+  proprietarios: { titulo: 'Proprietários', sql: 'SELECT * FROM proprietarios', ordem: 'id' },
+  veiculos: { titulo: 'Veículos', sql: 'SELECT * FROM veiculos', ordem: 'id' },
+  veiculo_carretas: { titulo: 'Carretas', sql: 'SELECT * FROM veiculo_carretas', ordem: 'veiculo_id, ordem' },
 }
 
 const SQL_USUARIOS = `

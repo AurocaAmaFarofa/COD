@@ -1,3 +1,5 @@
+import { clientesDoCampo } from '../utils/regras.js'
+
 // Campo sem permissão: mesmo fundo de um campo editável, com texto mais apagado e sem borda.
 // Assim o usuário vê que a informação existe, mas não pode alterá-la (RF02).
 const classeBase =
@@ -16,7 +18,8 @@ function SelectField({
 }) {
   let options = []
   if (field.type === 'cliente') {
-    options = catalogos.clientes.map((cliente) => ({
+    // Cliente: só remetentes. Destinatário: só quem está marcado como destinatário.
+    options = clientesDoCampo(catalogos.clientes, field.id).map((cliente) => ({
       value: cliente.id,
       label: cliente.nome,
     }))
@@ -26,7 +29,7 @@ function SelectField({
       []
     ).map((local) => ({
       value: local.id,
-      label: `${local.nome} — ${local.endereco}`,
+      label: local.descricao,
     }))
   } else if (field.type === 'select') {
     options = field.options.map((option) => ({ value: option, label: option }))

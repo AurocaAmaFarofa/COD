@@ -1,7 +1,10 @@
 import { formatarData } from '../utils/formatadores.js'
 
 // Cartão da carga. Pode ser arrastado só quando o usuário tem acesso ao módulo em que ela está.
-export default function CargaCard({ carga, cliente, podeArrastar, arrastando, onDragStart, onDragEnd, onClick }) {
+export default function CargaCard({ carga, cliente, destinatario, podeArrastar, arrastando, onDragStart, onDragEnd, onClick }) {
+  // Sem rota informada: mostra "local de embarque → destinatário".
+  const local = cliente?.locais.find((item) => item.id === carga.local_embarque_id)
+  const trajeto = carga.rota || [local?.descricao, destinatario?.nome].filter(Boolean).join(' → ') || 'Sem rota'
   return (
     <button
       type="button"
@@ -25,7 +28,7 @@ export default function CargaCard({ carga, cliente, podeArrastar, arrastando, on
         )}
       </div>
       <h3 className="mt-3 truncate text-sm font-bold text-white">{cliente?.nome ?? 'Cliente não encontrado'}</h3>
-      <p className="mt-1 truncate text-xs text-rtc-mist/75">{carga.rota || `${carga.origem} → ${carga.destino}`}</p>
+      <p className="mt-1 truncate text-xs text-rtc-mist/75">{trajeto}</p>
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs text-rtc-mist/70">
         <span className="truncate">{carga.tipo_carga} · {carga.peso_toneladas ? `${carga.peso_toneladas} t` : 'sem peso'}</span>
         <span className="shrink-0">{formatarData(carga.criada_em)}</span>

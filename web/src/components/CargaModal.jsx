@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CAMPOS_CARGA } from '../config/camposCarga.js'
-import { formatarData } from '../utils/formatadores.js'
-import { camposObrigatoriosAusentes, usuarioPodeEditarModulo } from '../utils/regras.js'
+import { formatarData, nomeModulo } from '../utils/formatadores.js'
+import { camposObrigatoriosAusentes, podeEditarCamposDoModulo, usuarioPodeEditarModulo } from '../utils/regras.js'
 import CampoCarga from './CampoCarga.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import ModalBase from './ModalBase.jsx'
@@ -15,13 +15,15 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
   const cliente = catalogos.clientes.find((item) => item.id === carga.cliente_id)
   const destinatario = catalogos.clientes.find((item) => item.id === carga.destinatario_id)
   const campos = CAMPOS_CARGA.comercial
-  const editavel = usuarioPodeEditarModulo(usuario, 'comercial')
+  // Edita só se a carga estiver no Comercial e o usuário for do Comercial.
+  const editavel = podeEditarCamposDoModulo(usuario, carga, 'comercial')
+  const podeCancelar = usuarioPodeEditarModulo(usuario, 'comercial')
   const mudou = campos.some(({ id }) => draft[id] !== carga[id])
 
   const detalhes = useMemo(() => [
     ['Criada em', formatarData(carga.criada_em)],
     ['Cliente', cliente?.nome ?? '—'],
-    ['Local de embarque', cliente?.locais.find((local) => local.id === carga.local_embarque_id)?.nome ?? '—'],
+    ['Local de embarque', cliente?.locais.find((local) => local.id === carga.local_embarque_id)?.descricao ?? '—'],
     ['Destinatário', destinatario?.nome ?? '—'],
     ['Data limite de entrega', formatarData(carga.data_limite_entrega)],
   ], [carga, cliente, destinatario])
@@ -96,7 +98,7 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
       <ModalBase
         wide
         title={`${carga.id.toUpperCase()} · ${cliente?.nome ?? 'Carga'}`}
-        subtitle={`Comercial · ${carga.status === 'cancelada' ? 'Cancelada' : 'Em andamento'}`}
+        subtitle={`${nomeModulo(carga.modulo_atual)} · ${carga.status === 'cancelada' ? 'Cancelada' : 'Em andamento'}`}
         onClose={onClose}
       >
         <div className="mb-6 grid gap-3 rounded-xl border border-white/10 bg-white/5 p-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -144,7 +146,7 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
         {error && <p role="alert" className="mt-4 rounded-lg bg-rose-950/50 px-3 py-2 text-sm text-rose-200">{error}</p>}
 
         <footer className="mt-6 flex justify-between gap-3 border-t border-white/10 pt-4">
-          {editavel && carga.status !== 'cancelada' && (
+          {podeCancelar && carga.status !== 'cancelada' && (
             <button type="button" onClick={() => setConfirmacao(true)} className="rounded-lg border border-rose-300/30 px-3 py-2 text-sm text-rose-200 hover:bg-rose-400/10">Cancelar carga</button>
           )}
         </footer>

@@ -1,4 +1,8 @@
-const { Pool } = require('pg')
+const { Pool, types } = require('pg')
+
+// DATE volta como texto "AAAA-MM-DD". Convertido em Date, o fuso do servidor
+// poderia mudar o dia (ex.: 2026-12-01 virar 30/11 às 21h).
+types.setTypeParser(1082, (valor) => valor)
 
 let url = process.env.DATABASE_URL
 if (!url) {

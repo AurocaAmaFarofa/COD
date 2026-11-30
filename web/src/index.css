@@ -26,6 +26,9 @@
   --color-sky-200: #2a5a8f;
   --color-sky-300: #3f72af;
   --color-sky-400: #2f5f9e;
+
+  /* Avisos (ex.: o que acontece ao excluir um cadastro). */
+  --color-amber-200: #8a5300;
 }
 
 /* Cores do tema claro (padrão). O tema escuro redefine as mesmas variáveis abaixo. */
@@ -59,6 +62,7 @@ html[data-tema='escuro'] {
   --color-sky-200: #cfe2f7;
   --color-sky-300: #9cc4ee;
   --color-sky-400: #6c9fd6;
+  --color-amber-200: #fde68a;
   --fundo-base: #132a45a4;
   --vignette: rgba(12, 28, 48, 0.8);
   --vidro: rgba(15, 42, 74, 0.681);

@@ -34,4 +34,7 @@ async function registrarAcaoAdmin(client, {
   )
 }
 
-module.exports = { auditar, registrarAcaoAdmin }
+// Mesmo registro para qualquer usuário (cadastros e cargas): "admin" é quem fez a ação.
+const registrarAcao = registrarAcaoAdmin
+
+module.exports = { auditar, registrarAcaoAdmin, registrarAcao }

@@ -2,6 +2,11 @@ import { CAMPOS_CARGA } from '../config/camposCarga.js'
 import { CAMPOS_OBRIGATORIOS_CARGA } from '../config/camposObrigatoriosCarga.js'
 import { MODULOS } from '../config/modulos.js'
 
+// Na carga, "Cliente" lista só remetentes e "Destinatário" só destinatários.
+export function clientesDoCampo(clientes, campo) {
+  return clientes.filter((cliente) => (campo === 'destinatario_id' ? cliente.destinatario : cliente.remetente))
+}
+
 export function exigir(condicao, mensagem) {
   if (!condicao) throw new Error(mensagem)
 }
@@ -32,14 +37,19 @@ export function validarCriacaoCarga(usuario, dados) {
   validarCamposComerciais(dados)
 }
 
+// Só altera a carga se ela estiver no módulo do usuário, e só os campos desse módulo.
+export function podeEditarCamposDoModulo(usuario, carga, modulo) {
+  return carga?.modulo_atual === modulo && usuarioPodeEditarModulo(usuario, modulo)
+}
+
 export function validarEdicaoCarga(usuario, carga, dados) {
   for (const campo of Object.keys(dados)) {
     const moduloDono = Object.keys(CAMPOS_CARGA).find((modulo) =>
       CAMPOS_CARGA[modulo].some((item) => item.id === campo),
     )
     exigir(
-      moduloDono && usuarioPodeEditarModulo(usuario, moduloDono),
-      `O campo "${campo}" não pertence aos módulos do seu usuário.`,
+      moduloDono && podeEditarCamposDoModulo(usuario, carga, moduloDono),
+      `O campo "${campo}" não pode ser alterado por você enquanto a carga estiver neste módulo.`,
     )
   }
   if (Object.keys(dados).some((campo) => CAMPOS_OBRIGATORIOS_CARGA[campo] !== undefined)) {
@@ -71,6 +81,8 @@ export function validarCancelamento(usuario) {
 export function validarCliente(dados, locais) {
   exigir(dados.nome?.trim(), 'Informe o nome do cliente.')
   exigir(dados.cnpj?.trim(), 'Informe o CNPJ do cliente.')
+  exigir(dados.remetente || dados.destinatario, 'Marque se o cliente é remetente, destinatário ou os dois.')
+  exigir((locais ?? []).every((local) => local.cidade_id), 'Escolha a cidade de todos os locais pela pesquisa.')
   if (dados.remetente) {
     exigir(Array.isArray(locais) && locais.some((local) => local.nome?.trim()), 'Cadastre ao menos um local de embarque para clientes remetentes.')
   }

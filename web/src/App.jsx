@@ -36,6 +36,8 @@ export default function App() {
   function entrar(perfil) {
     me.definirUsuario(perfil)
     setPagina('kanban')
+    // Os dados buscados antes do login voltaram 401: busca de novo com a sessão nova.
+    atualizarDados()
   }
 
   async function sair() {
@@ -106,9 +108,8 @@ export default function App() {
         {pagina === 'cadastros' && (
           <CadastrosPage
             catalogos={catalogosState}
-            loading={catalogosState.loading}
-            error={catalogosState.error}
-            onRefresh={catalogosState.refresh}
+            // Recarrega também as cargas: mudar um cadastro (ex.: padrão do local) altera cargas em andamento.
+            onRefresh={atualizarDados}
             notify={notify}
           />
         )}
@@ -144,7 +145,7 @@ export default function App() {
       )}
       {cargaSelecionada && (
         <CargaModal
-          key={`${cargaSelecionada.id}-${cargaSelecionada.atualizada_em}`}
+          key={`${cargaSelecionada.id}-${cargaSelecionada.atualizada_em}-${cargaSelecionada.padrao_embarque}`}
           carga={cargaSelecionada}
           usuario={me.usuario}
           catalogos={catalogosState}

@@ -1,5 +1,3 @@
-// Cargas e clientes ainda usam dados simulados; autenticação já usa a API real.
-export const USE_MOCK = true
 // Em dev o Vite repassa /api para o back-end (vite.config.js); em produção o Nginx faz isso.
 const API_BASE_URL = (import.meta.env?.VITE_API_URL ?? '/api').replace(/\/$/, '')
 
@@ -70,8 +68,4 @@ async function requisicao(path, { method = 'GET', body, signal } = {}) {
 
   if (response.status === 204) return null
   return response.json()
-}
-
-export function simularLatencia(ms = 180) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }
