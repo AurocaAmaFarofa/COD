@@ -78,10 +78,12 @@ export function ListaCadastro({ titulo, loading, erro, onRefresh, vazio, itens, 
   )
 }
 
-export function ItemCadastro({ titulo, detalhes = [], onEditar, onExcluir, rotuloExcluir = 'Excluir' }) {
+// miniatura: desenho opcional à esquerda (ex.: o caminhão na lista de caminhões).
+export function ItemCadastro({ titulo, detalhes = [], onEditar, onExcluir, rotuloExcluir = 'Excluir', miniatura, selecionado = false }) {
   return (
-    <article className="cartao flex flex-wrap items-center justify-between gap-3 rounded-xl p-3">
-      <div className="min-w-0">
+    <article className={`cartao flex flex-wrap items-center justify-between gap-3 rounded-xl p-3 ${selecionado ? 'ring-2 ring-sky-300' : ''}`}>
+      {miniatura && <div className="hidden h-12 w-28 shrink-0 items-end sm:flex">{miniatura}</div>}
+      <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-white">{titulo}</p>
         {detalhes.filter(Boolean).map((linha) => (
           <p key={linha} className="mt-1 text-xs text-slate-400">{linha}</p>

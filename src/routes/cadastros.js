@@ -33,10 +33,10 @@ const TIPOS_CARROCERIA = [
   'Prancha',
   'Porta-contêiner',
   'Tanque',
-  'Rodotrem',
-  'Bitrem',
 ]
 const SEM_CARRETA = new Set(['Truck (sem carreta)', 'Toco (sem carreta)'])
+// Carroceria montada no próprio chassi do Truck/Toco (igual a web/src/config/veiculos.js e ao db/013).
+const CARROCERIAS_TRUCK = ['Baú', 'Baú Frigorífico', 'Sider', 'Graneleiro', 'Grade Baixa', 'Caçamba', 'Tanque']
 const MAX_CARRETAS = 3
 const MAX_CONTATOS = 10
 const MAX_LOCAIS = 50
@@ -614,10 +614,10 @@ router.delete('/motoristas/:id', exigirLogin, tratar(async (req, res) => {
 // VEÍCULOS (RF10): cavalo + 0 a 3 carretas, 1 motorista por veículo.
 // =====================================================================
 const SQL_VEICULOS = `
-  SELECT v.id, v.placa_cavalo, v.tipo_carroceria, v.eixos,
+  SELECT v.id, v.placa_cavalo, v.tipo_carroceria, v.carroceria_truck, v.eixos, v.eixos_cavalo,
          p.id AS proprietario_id, p.codigo AS proprietario_codigo, p.nome AS proprietario_nome,
          m.id AS motorista_id, m.nome AS motorista_nome, m.cpf AS motorista_cpf,
-         COALESCE((SELECT json_agg(vc.placa ORDER BY vc.ordem)
+         COALESCE((SELECT json_agg(json_build_object('placa', vc.placa, 'eixos', vc.eixos, 'tipo', vc.tipo) ORDER BY vc.ordem)
                      FROM veiculo_carretas vc WHERE vc.veiculo_id = v.id), '[]') AS carretas
     FROM veiculos v
     LEFT JOIN proprietarios p ON p.id = v.proprietario_id
@@ -628,7 +628,11 @@ function montarVeiculo(row) {
     id: String(row.id),
     placa_cavalo: row.placa_cavalo,
     tipo_carroceria: row.tipo_carroceria,
+    // Só em Truck/Toco; vazio nos cadastros feitos antes do db/013.
+    carroceria_truck: row.carroceria_truck,
     eixos: row.eixos,
+    // Vazio em Truck/Toco e nos cadastros feitos antes do db/010.
+    eixos_cavalo: row.eixos_cavalo,
     proprietario: row.proprietario_id
       ? { id: String(row.proprietario_id), codigo: row.proprietario_codigo, nome: row.proprietario_nome }
       : null,
@@ -648,8 +652,6 @@ async function lerVeiculo(corpo, client) {
   const placaCavalo = lerPlaca(corpo.placa_cavalo, 'placa do cavalo')
   const tipoCarroceria = String(corpo.tipo_carroceria ?? '')
   exigir(TIPOS_CARROCERIA.includes(tipoCarroceria), 'Escolha o tipo de carroceria.')
-  const eixos = Number(corpo.eixos)
-  exigir(Number.isInteger(eixos) && eixos >= 2 && eixos <= 12, 'Informe a quantidade de eixos (de 2 a 12).')
 
   let proprietarioId = null
   if (corpo.proprietario_id) {
@@ -669,14 +671,49 @@ async function lerVeiculo(corpo, client) {
     exigir(rows.length, 'Motorista não encontrado.')
   }
 
-  const lista = Array.isArray(corpo.carretas) ? corpo.carretas.filter((placa) => String(placa ?? '').trim()) : []
-  const carretas = lista.map((placa) => lerPlaca(placa, 'placa da carreta'))
-  exigir(carretas.length <= MAX_CARRETAS, `Cadastre no máximo ${MAX_CARRETAS} carretas.`)
-  exigir(!SEM_CARRETA.has(tipoCarroceria) || !carretas.length, `Veículo do tipo "${tipoCarroceria}" não leva carreta.`)
-  exigir(new Set(carretas).size === carretas.length, 'Há placas de carreta repetidas.')
-  exigir(!carretas.includes(placaCavalo), 'A placa da carreta não pode ser igual à do cavalo.')
+  // Carretas: [{ placa, eixos, tipo }]. Linhas totalmente vazias do formulário são ignoradas.
+  const lista = (Array.isArray(corpo.carretas) ? corpo.carretas : [])
+    .map((item) => (item && typeof item === 'object' ? item : { placa: item }))
+    .filter((item) => String(item.placa ?? '').trim() || String(item.eixos ?? '').trim())
+  exigir(lista.length <= MAX_CARRETAS, `Cadastre no máximo ${MAX_CARRETAS} carretas.`)
+  exigir(!SEM_CARRETA.has(tipoCarroceria) || !lista.length, `Veículo do tipo "${tipoCarroceria}" não leva carreta.`)
+  // Com 3 placas, a do meio pode ser um dolly (tipo 'dolly'); nos outros casos, tudo é carreta.
+  const carretas = lista.map((item, indice) => {
+    const tipo = item.tipo === 'dolly' ? 'dolly' : 'carreta'
+    exigir(tipo === 'carreta' || (lista.length === 3 && indice === 1), 'Só a placa do meio, com 3 placas, pode ser um dolly.')
+    const nome = tipo === 'dolly' ? 'do dolly' : `da carreta ${indice + 1}`
+    const placa = lerPlaca(item.placa, `placa ${nome}`)
+    const maximo = tipo === 'dolly' ? 3 : 5
+    const eixosCarreta = Number(item.eixos)
+    exigir(Number.isInteger(eixosCarreta) && eixosCarreta >= 1 && eixosCarreta <= maximo, `Informe os eixos ${nome} (de 1 a ${maximo}).`)
+    return { placa, eixos: eixosCarreta, tipo }
+  })
+  const placas = carretas.map((item) => item.placa)
+  exigir(new Set(placas).size === placas.length, 'Há placas de carreta repetidas.')
+  exigir(!placas.includes(placaCavalo), 'A placa da carreta não pode ser igual à do cavalo.')
 
-  return { placaCavalo, tipoCarroceria, eixos, proprietarioId, motoristaId, carretas }
+  // Truck/Toco: carroceria própria e só o total de eixos (Toco tem sempre 2; Truck, de 3 a 5).
+  // Os outros: eixos do cavalo + de cada carreta, e o total é a soma.
+  let eixos
+  let eixosCavalo = null
+  let carroceriaTruck = null
+  if (SEM_CARRETA.has(tipoCarroceria)) {
+    carroceriaTruck = String(corpo.carroceria_truck ?? '')
+    exigir(CARROCERIAS_TRUCK.includes(carroceriaTruck), 'Escolha a carroceria do truck.')
+    if (tipoCarroceria === 'Toco (sem carreta)') {
+      eixos = 2
+    } else {
+      eixos = Number(corpo.eixos)
+      exigir(Number.isInteger(eixos) && eixos >= 3 && eixos <= 5, 'Informe o total de eixos (de 3 a 5).')
+    }
+  } else {
+    eixosCavalo = Number(corpo.eixos_cavalo)
+    exigir(Number.isInteger(eixosCavalo) && eixosCavalo >= 2 && eixosCavalo <= 4, 'Informe os eixos do cavalo (de 2 a 4).')
+    eixos = eixosCavalo + carretas.reduce((soma, item) => soma + item.eixos, 0)
+    exigir(eixos <= 12, `O conjunto ficou com ${eixos} eixos; o máximo é 12.`)
+  }
+
+  return { placaCavalo, tipoCarroceria, carroceriaTruck, eixos, eixosCavalo, proprietarioId, motoristaId, carretas }
 }
 
 // Vínculo 1 para 1: o motorista sai do veículo em que estava antes (anotação do REQUIREMENTS).
@@ -691,7 +728,7 @@ async function soltarMotorista(client, motoristaId, veiculoId) {
 
 async function gravarCarretas(client, veiculoId, carretas) {
   await client.query('DELETE FROM veiculo_carretas WHERE veiculo_id = $1', [veiculoId])
-  for (const [indice, placa] of carretas.entries()) {
+  for (const [indice, { placa, eixos, tipo }] of carretas.entries()) {
     const { rows } = await client.query(
       `SELECT v.placa_cavalo, v.ativo FROM veiculo_carretas vc JOIN veiculos v ON v.id = vc.veiculo_id
         WHERE vc.placa = $1`,
@@ -703,8 +740,8 @@ async function gravarCarretas(client, veiculoId, carretas) {
       await client.query('DELETE FROM veiculo_carretas WHERE placa = $1', [placa])
     }
     await client.query(
-      'INSERT INTO veiculo_carretas (veiculo_id, placa, ordem) VALUES ($1, $2, $3)',
-      [veiculoId, placa, indice + 1],
+      'INSERT INTO veiculo_carretas (veiculo_id, placa, ordem, eixos, tipo) VALUES ($1, $2, $3, $4, $5)',
+      [veiculoId, placa, indice + 1, eixos, tipo],
     )
   }
 }
@@ -730,15 +767,15 @@ router.post('/veiculos', exigirLogin, tratar(async (req, res) => {
     if (id) {
       await client.query(
         `UPDATE veiculos SET tipo_carroceria = $1, eixos = $2, proprietario_id = $3, motorista_id = $4,
-                             ativo = TRUE, atualizado_em = now()
+                             eixos_cavalo = $6, carroceria_truck = $7, ativo = TRUE, atualizado_em = now()
           WHERE id = $5`,
-        [dados.tipoCarroceria, dados.eixos, dados.proprietarioId, dados.motoristaId, id],
+        [dados.tipoCarroceria, dados.eixos, dados.proprietarioId, dados.motoristaId, id, dados.eixosCavalo, dados.carroceriaTruck],
       )
     } else {
       const { rows } = await client.query(
-        `INSERT INTO veiculos (placa_cavalo, tipo_carroceria, eixos, proprietario_id, motorista_id)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-        [dados.placaCavalo, dados.tipoCarroceria, dados.eixos, dados.proprietarioId, dados.motoristaId],
+        `INSERT INTO veiculos (placa_cavalo, tipo_carroceria, eixos, proprietario_id, motorista_id, eixos_cavalo, carroceria_truck)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        [dados.placaCavalo, dados.tipoCarroceria, dados.eixos, dados.proprietarioId, dados.motoristaId, dados.eixosCavalo, dados.carroceriaTruck],
       )
       id = rows[0].id
     }
@@ -766,9 +803,9 @@ router.put('/veiculos/:id', exigirLogin, tratar(async (req, res) => {
     await soltarMotorista(client, dados.motoristaId, id)
     await client.query(
       `UPDATE veiculos SET placa_cavalo = $1, tipo_carroceria = $2, eixos = $3, proprietario_id = $4,
-                           motorista_id = $5, atualizado_em = now()
+                           motorista_id = $5, eixos_cavalo = $7, carroceria_truck = $8, atualizado_em = now()
         WHERE id = $6`,
-      [dados.placaCavalo, dados.tipoCarroceria, dados.eixos, dados.proprietarioId, dados.motoristaId, id],
+      [dados.placaCavalo, dados.tipoCarroceria, dados.eixos, dados.proprietarioId, dados.motoristaId, id, dados.eixosCavalo, dados.carroceriaTruck],
     )
     await gravarCarretas(client, id, dados.carretas)
     const depois = await buscarVeiculo(id, client)

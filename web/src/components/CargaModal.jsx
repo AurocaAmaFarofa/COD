@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { CAMPOS_CARGA } from '../config/camposCarga.js'
 import { formatarData, nomeModulo } from '../utils/formatadores.js'
 import { aplicarFrete, camposObrigatoriosAusentes, camposVisiveis, podeEditarCamposDoModulo, usuarioPodeEditarModulo } from '../utils/regras.js'
+import CaminhaoDaCarga from './CaminhaoDaCarga.jsx'
 import CampoCarga from './CampoCarga.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import ModalBase from './ModalBase.jsx'
@@ -105,6 +106,8 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
         subtitle={`${nomeModulo(carga.modulo_atual)} · ${carga.status === 'cancelada' ? 'Cancelada' : 'Em andamento'}`}
         onClose={onClose}
       >
+        <CaminhaoDaCarga carga={draft} catalogos={catalogos} cliente={cliente} destinatario={destinatario} />
+
         <div className="mb-6 grid gap-3 rounded-xl border border-white/10 bg-white/5 p-4 sm:grid-cols-2 lg:grid-cols-3">
           {detalhes.map(([label, value]) => (
             <div key={label}>

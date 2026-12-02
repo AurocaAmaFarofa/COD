@@ -344,3 +344,221 @@ html.modo-leve .luz-decorativa {
 [draggable='true']:active {
   cursor: grabbing;
 }
+
+/* ---------- Caminhão 2D (Caminhao.jsx e components/caminhao/*) ---------- */
+
+/* Cores do caminhão: preto e branco, iguais nos dois temas (é a "pintura" dele).
+ * Cada --cm-* vira cor de preenchimento, traço ou parada de degradê nas classes abaixo.
+ * O desenho está em escala real (1 unidade = 1 cm): as espessuras de traço também são em cm. */
+:root {
+  --cm-pintura-1: #ffffff;
+  --cm-pintura-2: #f2f4f7;
+  --cm-pintura-3: #d6dbe2;
+  --cm-pintura-4: #9aa3ae;
+  --cm-carroceria-1: #fbfcfd;
+  --cm-carroceria-2: #eceff3;
+  --cm-carroceria-3: #c7cdd5;
+  --cm-contorno: rgb(17 24 39 / 0.3);
+  --cm-junta: rgb(17 24 39 / 0.2);
+  --cm-junta-luz: rgb(255 255 255 / 0.9);
+  --cm-vidro-1: #5b6573;
+  --cm-vidro-2: #1f252d;
+  --cm-vidro-3: #07090c;
+  --cm-metal-claro: #ffffff;
+  --cm-metal: #c3c9d1;
+  --cm-metal-escuro: #6b7480;
+  --cm-chassi: #16191e;
+  --cm-plastico: #1c2026;
+  --cm-pneu-0: #050607;
+  --cm-pneu-1: #0e1013;
+  --cm-pneu-2: #30353d;
+  --cm-farol: #c9d2dc;
+  --cm-trilho: #2a2f36;
+  --cm-pintura: #111317;
+  --cm-ambar: #f59e0b;
+  --cm-lanterna: #dc2626;
+  --cm-faixa: #3f72af;
+  --cm-texto: #111317;
+  --cm-oclusao: #000000;
+  --cm-sombra: rgb(0 0 0 / 0.4);
+}
+
+html[data-tema='escuro'] {
+  --cm-sombra: rgb(0 0 0 / 0.7);
+}
+
+.caminhao {
+  display: block;
+  overflow: visible;
+}
+
+/* Preenchimentos */
+.cm-chassi { fill: var(--cm-chassi); }
+.cm-plastico { fill: var(--cm-plastico); }
+.cm-caixa-roda { fill: var(--cm-pneu-0); }
+.cm-deck { fill: var(--cm-trilho); }
+.cm-trilho { fill: var(--cm-trilho); }
+.cm-pintura { fill: var(--cm-pintura); }
+.cm-luz-ambar { fill: var(--cm-ambar); }
+.cm-lanterna { fill: var(--cm-lanterna); }
+.cm-trava { fill: var(--cm-trilho); }
+.cm-barra { fill: var(--cm-metal); stroke: var(--cm-metal-escuro); stroke-width: 1.5; }
+.cm-fueiro { fill: var(--cm-trilho); }
+.cm-perfil { fill: var(--cm-pintura-3); stroke: var(--cm-contorno); stroke-width: 1.5; }
+.cm-nervura { fill: var(--cm-pintura-3); stroke: var(--cm-junta); stroke-width: 1.5; }
+.cm-nervura-luz { fill: #ffffff; opacity: 0.55; }
+.cm-nervura-sombra { fill: var(--cm-oclusao); opacity: 0.07; }
+.cm-carga { fill: rgb(17 19 23 / 0.06); stroke: rgb(17 19 23 / 0.3); stroke-width: 3; stroke-dasharray: 14 10; }
+.cm-porca { fill: var(--cm-metal-claro); stroke: var(--cm-metal-escuro); stroke-width: 0.8; }
+.cm-contato { fill: var(--cm-sombra); }
+.cm-texto-suave { fill: var(--texto); opacity: 0.55; }
+
+/* Traços */
+.cm-contorno { stroke: var(--cm-contorno); stroke-width: 2.5; }
+.cm-moldura { stroke: var(--cm-pintura-3); stroke-width: 3; }
+.cm-junta { stroke: var(--cm-junta); stroke-width: 2.5; fill: none; }
+.cm-junta-luz { stroke: var(--cm-junta-luz); stroke-width: 1.8; fill: none; }
+.cm-coluna { stroke: var(--cm-junta); stroke-width: 3.5; fill: none; }
+.cm-brilho { stroke: #ffffff; stroke-width: 4; stroke-linecap: round; fill: none; opacity: 0.95; }
+.cm-brilho-suave { stroke: #ffffff; stroke-width: 3; stroke-linecap: round; fill: none; opacity: 0.3; }
+.cm-reflexo { stroke: #ffffff; stroke-width: 4; stroke-linecap: round; opacity: 0.28; }
+.cm-espelho { stroke: var(--cm-chassi); stroke-width: 5; stroke-linecap: round; }
+.cm-cinta { stroke: var(--cm-chassi); stroke-width: 4; opacity: 0.8; }
+.cm-cinta-lona { stroke: var(--cm-pintura-4); stroke-width: 3; fill: none; opacity: 0.85; }
+.cm-grelha { stroke: var(--cm-metal-escuro); stroke-width: 2.5; fill: none; }
+.cm-paralama { stroke: var(--cm-plastico); stroke-width: 8; stroke-linecap: round; fill: none; }
+.cm-pistao { stroke: var(--cm-metal); stroke-width: 9; stroke-linecap: round; }
+.cm-pistao-base { stroke: var(--cm-chassi); stroke-width: 16; stroke-linecap: round; }
+.cm-cambao { stroke: var(--cm-chassi); stroke-width: 10; stroke-linecap: round; }
+.cm-amarra { stroke: var(--cm-chassi); stroke-width: 4; fill: none; opacity: 0.55; }
+.cm-anel { stroke: var(--cm-metal-escuro); stroke-width: 5; fill: none; opacity: 0.6; }
+.cm-corrimao { stroke: var(--cm-metal-escuro); stroke-width: 3; fill: none; }
+.cm-escada { stroke: var(--cm-chassi); stroke-width: 3.5; fill: none; }
+.cm-tracejado { fill: none; stroke: var(--texto); stroke-width: 4; stroke-dasharray: 16 12; opacity: 0.45; }
+.cm-banda { fill: none; stroke: #000000; stroke-width: 3.5; opacity: 0.55; }
+.cm-pneu-brilho { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; opacity: 0.14; }
+.cm-aro-sombra { fill: #000000; opacity: 0.6; }
+.cm-aro-borda { fill: none; stroke: #ffffff; stroke-width: 1.6; opacity: 0.75; }
+/* Rebites: traço de comprimento zero com ponta redonda vira uma fileira de pontos. */
+.cm-rebite { stroke: var(--cm-metal-escuro); stroke-width: 3.5; stroke-dasharray: 0 18; stroke-linecap: round; opacity: 0.55; fill: none; }
+/* Faixa azul da RTC no rodapé das carrocerias e na cabine. */
+.cm-faixa-azul { stroke: var(--cm-faixa); stroke-width: 6; fill: none; }
+
+/* Paradas dos degradês */
+.cm-s-pintura-1 { stop-color: var(--cm-pintura-1); }
+.cm-s-pintura-2 { stop-color: var(--cm-pintura-2); }
+.cm-s-pintura-3 { stop-color: var(--cm-pintura-3); }
+.cm-s-pintura-4 { stop-color: var(--cm-pintura-4); }
+.cm-s-carroceria-1 { stop-color: var(--cm-carroceria-1); }
+.cm-s-carroceria-2 { stop-color: var(--cm-carroceria-2); }
+.cm-s-carroceria-3 { stop-color: var(--cm-carroceria-3); }
+.cm-s-reflexo { stop-color: #ffffff; }
+.cm-s-vidro-1 { stop-color: var(--cm-vidro-1); }
+.cm-s-vidro-2 { stop-color: var(--cm-vidro-2); }
+.cm-s-vidro-3 { stop-color: var(--cm-vidro-3); }
+.cm-s-metal-claro { stop-color: var(--cm-metal-claro); }
+.cm-s-metal { stop-color: var(--cm-metal); }
+.cm-s-metal-escuro { stop-color: var(--cm-metal-escuro); }
+.cm-s-pneu-0 { stop-color: var(--cm-pneu-0); }
+.cm-s-pneu-1 { stop-color: var(--cm-pneu-1); }
+.cm-s-pneu-2 { stop-color: var(--cm-pneu-2); }
+.cm-s-farol { stop-color: var(--cm-farol); }
+.cm-s-oclusao { stop-color: var(--cm-oclusao); }
+.cm-s-sombra { stop-color: var(--cm-sombra); }
+
+/* Dados da carga por cima das carrocerias (Rotulos.jsx): HTML de tamanho fixo, legível em qualquer tela. */
+.caminhao-rotulos {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.caminhao-area {
+  position: absolute;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+}
+
+.caminhao-celula {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid rgb(17 19 23 / 0.18);
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.82);
+  padding: 3px 7px;
+  color: #111317;
+  pointer-events: auto;
+}
+
+.caminhao-celula-destaque {
+  border-color: #111317;
+  background: #111317;
+  color: #ffffff;
+}
+
+.caminhao-celula-rotulo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.caminhao-celula-valor {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+/* Chegada: o caminhão desliza e as rodas giram uma vez.
+ * Só transform e opacity (a placa de vídeo faz sozinha). Desligada no modo leve
+ * (classe sem-animacoes) e para quem pede menos movimento no sistema. */
+@media (prefers-reduced-motion: no-preference) {
+  .caminhao-entrada {
+    animation: caminhao-chegar 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .caminhao-entrada .cm-roda {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: caminhao-rodar 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+@keyframes caminhao-chegar {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes caminhao-rodar {
+  from {
+    transform: rotate(-200deg);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Palco da pré-visualização e do modal da carga: luz suave atrás e piso, só degradês. */
+.palco-caminhao {
+  background:
+    radial-gradient(60% 55% at 50% 45%, color-mix(in srgb, var(--texto) 7%, transparent), transparent 70%),
+    linear-gradient(to bottom, transparent 72%, color-mix(in srgb, var(--texto) 6%, transparent));
+}
