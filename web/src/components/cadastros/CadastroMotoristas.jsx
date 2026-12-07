@@ -5,10 +5,10 @@ import { maiusculas, mascaraCpf, mascaraTelefone } from '../../utils/mascaras.js
 import { FormularioCadastro, ItemCadastro, ListaCadastro } from './comum.jsx'
 import { inputClass, labelClass } from './estilos.js'
 
-const motoristaVazio = () => ({ nome: '', cpf: '', telefone: '' })
+const motoristaVazio = () => ({ nome: '', cpf: '', telefone: '', codigo_atua: '' })
 
 // Onde a pesquisa da lista procura.
-const textosMotorista = (item) => [item.nome, item.cpf, item.telefone, item.veiculo?.placa_cavalo]
+const textosMotorista = (item) => [item.nome, item.cpf, item.codigo_atua, item.telefone, item.veiculo?.placa_cavalo]
 
 export default function CadastroMotoristas({ catalogos, onRefresh, notify }) {
   const [editingId, setEditingId] = useState(null)
@@ -28,13 +28,13 @@ export default function CadastroMotoristas({ catalogos, onRefresh, notify }) {
   function editar(item) {
     setEditingId(item.id)
     setErro('')
-    setMotorista({ nome: item.nome, cpf: item.cpf, telefone: mascaraTelefone(item.telefone) })
+    setMotorista({ nome: item.nome, cpf: item.cpf, telefone: mascaraTelefone(item.telefone), codigo_atua: item.codigo_atua ?? '' })
   }
 
   async function submit(event) {
     event.preventDefault()
-    if (!motorista.nome.trim() || !motorista.cpf.trim()) {
-      setErro('Preencha o nome e o CPF do motorista.')
+    if (!motorista.nome.trim() || !motorista.cpf.trim() || !motorista.codigo_atua.trim()) {
+      setErro('Preencha o nome, o CPF e o Código ATUA do motorista.')
       return
     }
     setSalvando(true)
@@ -78,6 +78,9 @@ export default function CadastroMotoristas({ catalogos, onRefresh, notify }) {
         <label className={labelClass}>Nome *
           <input value={motorista.nome} onChange={(e) => alterar('nome', maiusculas(e.target.value))} className={inputClass} />
         </label>
+        <label className={labelClass}>Código ATUA *
+          <input value={motorista.codigo_atua} onChange={(e) => alterar('codigo_atua', e.target.value)} maxLength={30} className={inputClass} />
+        </label>
         <label className={labelClass}>CPF *
           <input value={motorista.cpf} onChange={(e) => alterar('cpf', mascaraCpf(e.target.value))} inputMode="numeric" className={inputClass} placeholder="000.000.000-00" />
         </label>
@@ -95,13 +98,13 @@ export default function CadastroMotoristas({ catalogos, onRefresh, notify }) {
         vazio="Nenhum motorista cadastrado."
         itens={catalogos.motoristas}
         textos={textosMotorista}
-        placeholder="Pesquisar por nome, CPF ou placa"
+        placeholder="Pesquisar por nome, CPF, Código ATUA ou placa"
         renderItem={(item) => (
           <ItemCadastro
             key={item.id}
             titulo={item.nome}
             detalhes={[
-              `CPF ${item.cpf}${item.telefone ? ` · ${mascaraTelefone(item.telefone)}` : ''}`,
+              `${item.codigo_atua ? `Código ATUA ${item.codigo_atua}` : 'Sem Código ATUA'} · CPF ${item.cpf}${item.telefone ? ` · ${mascaraTelefone(item.telefone)}` : ''}`,
               item.veiculo ? `Caminhão ${item.veiculo.placa_cavalo}` : 'Sem caminhão vinculado',
             ]}
             onEditar={() => editar(item)}

@@ -1,13 +1,13 @@
 import Caminhao from './Caminhao.jsx'
 import { MODULOS } from '../config/modulos.js'
-import { formatarData, moeda, pesoKg } from '../utils/formatadores.js'
+import { carroceriasDaCarga, formatarData, moeda, pesoDaCarga, pesoKg } from '../utils/formatadores.js'
 import { mascaraPlaca } from '../utils/mascaras.js'
 import { veiculoDaCarga } from '../utils/caminhao.js'
 
 // Topo do modal da carga: o caminhão da carga com os dados principais escritos nele e,
 // embaixo, em que etapa do fluxo (Comercial → Documental) ela está.
-// O caminhão só aparece quando a carga tiver um veículo vinculado (Gerenciamento de Risco, que
-// ainda não existe): até lá, mostra "Caminhão a definir" em vez de desenhar um conjunto inventado.
+// O caminhão só aparece quando a carga tiver um veículo vinculado (motorista contratado com placas na
+// Contratação): até lá, mostra "Caminhão a definir" em vez de desenhar um conjunto inventado.
 export default function CaminhaoDaCarga({ carga, catalogos, cliente, destinatario }) {
   const veiculo = veiculoDaCarga(carga, catalogos.veiculos)
   const local = cliente?.locais.find((item) => item.id === carga.local_embarque_id)
@@ -16,7 +16,7 @@ export default function CaminhaoDaCarga({ carga, catalogos, cliente, destinatari
   // Dados escritos no caminhão, por prioridade: com pouco espaço na tela aparecem só os primeiros.
   const celulas = [
     { rotulo: 'Mercadoria', valor: carga.mercadoria_nome || '—', destaque: true },
-    { rotulo: 'Peso', valor: pesoKg(carga.peso_kg) },
+    { rotulo: 'Peso', valor: pesoKg(pesoDaCarga(carga)) },
     { rotulo: 'Destino', valor: destinatario?.nome || '—' },
     { rotulo: 'Origem', valor: local?.descricao || '—' },
     { rotulo: 'Carga', valor: `#${carga.id}` },
@@ -44,7 +44,7 @@ export default function CaminhaoDaCarga({ carga, catalogos, cliente, destinatari
           ) : (
             <p className="mt-1 text-sm text-slate-300">
               <span className="font-semibold text-white">A definir</span>
-              {carga.tipo_carroceria ? ` · carroceria pedida: ${carga.tipo_carroceria}` : ' · carroceria não informada'}
+              {carroceriasDaCarga(carga) ? ` · carroceria pedida: ${carroceriasDaCarga(carga)}` : ' · carroceria não informada'}
             </p>
           )}
         </div>
@@ -80,7 +80,11 @@ export default function CaminhaoDaCarga({ carga, catalogos, cliente, destinatari
             </svg>
             <div>
               <p className="text-sm font-semibold text-white">Caminhão a definir</p>
-              <p className="text-xs text-slate-400">O caminhão e o motorista são vinculados à carga no Gerenciamento de Risco.</p>
+              <p className="text-xs text-slate-400">
+                {carga.motorista_nome
+                  ? `Motorista ${carga.motorista_nome} contratado sem placas.`
+                  : 'O caminhão e o motorista são vinculados à carga na Contratação.'}
+              </p>
             </div>
           </div>
         </div>

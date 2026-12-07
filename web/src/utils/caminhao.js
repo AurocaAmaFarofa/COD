@@ -126,8 +126,8 @@ export function descreverComposicao({ tipo, totalEixos, quantidade, carretas = [
   return `${tipo} com ${totalEixos} eixos${lista}${dolly}`
 }
 
-// Veículo da carga. Hoje a carga ainda não tem veículo (ele é escolhido no Gerenciamento de Risco);
-// quando o back-end passar a mandar veiculo_id, o modal já mostra o caminhão cadastrado.
+// Veículo da carga: o caminhão do motorista contratado na Contratação (vazio = sem placas
+// ou ainda não contratado).
 export function veiculoDaCarga(carga, veiculos = []) {
   if (!carga?.veiculo_id) return null
   return veiculos.find((veiculo) => veiculo.id === String(carga.veiculo_id)) ?? null

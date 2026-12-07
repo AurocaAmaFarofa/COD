@@ -2,6 +2,7 @@ import { apiRequest } from './api.js'
 import { getMe } from './authService.js'
 import {
   validarCancelamento,
+  validarContratacao,
   validarCriacaoCarga,
   validarEdicaoCarga,
   validarMovimento,
@@ -31,6 +32,12 @@ export async function criarCarga(dados) {
 export async function atualizarCarga(id, dados, carga) {
   if (carga) validarEdicaoCarga(await getMe(), carga, dados)
   return apiRequest(`/cargas/${id}`, { method: 'PATCH', body: dados })
+}
+
+// Área da Contratação: manda o formulário inteiro.
+export async function salvarContratacao(id, dados, carga) {
+  if (carga) validarContratacao(await getMe(), carga, dados)
+  return apiRequest(`/cargas/${id}/contratacao`, { method: 'PUT', body: dados })
 }
 
 // Arrastar a carga entre colunas.

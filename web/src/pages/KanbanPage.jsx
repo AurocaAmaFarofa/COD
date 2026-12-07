@@ -15,7 +15,9 @@ function movimentoPermitido(usuario, carga, destino) {
 }
 
 export default function KanbanPage({ cargas, catalogos, usuario, loading, error, onCreate, onOpen, onMover, notify }) {
-  const [arrastando, setArrastando] = useState(null)
+  const [cargaArrastada, setArrastando] = useState(null)
+  // Se a atualização automática mudou a carga de coluna no meio do arraste, o arraste é descartado.
+  const arrastando = cargas.find((carga) => carga.id === cargaArrastada?.id && carga.modulo_atual === cargaArrastada.modulo_atual) ?? null
   const [colunaAlvo, setColunaAlvo] = useState(null)
   const [devolucao, setDevolucao] = useState(null)
 
@@ -133,8 +135,8 @@ export default function KanbanPage({ cargas, catalogos, usuario, loading, error,
       {devolucao && (
         <ConfirmDialog
           title="Devolver carga ao Comercial"
-          message={`Deseja devolver a carga ${devolucao.carga.id.toUpperCase()} ao Comercial? Ela volta apenas com as informações do Comercial.`}
-          reasonLabel="Motivo (opcional)"
+          message={`Deseja devolver a carga ${devolucao.carga.id.toUpperCase()} ao Comercial? As informações da Contratação ficam guardadas, em somente leitura.`}
+          reasonLabel="Motivo"
           confirmLabel="Devolver carga"
           onCancel={() => setDevolucao(null)}
           onConfirm={async () => {

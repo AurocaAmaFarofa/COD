@@ -1,4 +1,5 @@
-import { formatarData, pesoKg } from '../utils/formatadores.js'
+import { formatarData, pesoDaCarga, pesoKg } from '../utils/formatadores.js'
+import { SeloContratado } from './ContratacaoCarga.jsx'
 
 // Cartão da carga. Pode ser arrastado só quando o usuário tem acesso ao módulo em que ela está.
 export default function CargaCard({ carga, cliente, destinatario, podeArrastar, arrastando, onDragStart, onDragEnd, onClick }) {
@@ -27,9 +28,15 @@ export default function CargaCard({ carga, cliente, destinatario, podeArrastar, 
           </span>
         )}
       </div>
+      {/* Na Contratação, o cartão mostra se o caminhão já foi contratado. */}
+      {carga.modulo_atual === 'contratacao' && (
+        <div className="mt-3">
+          <SeloContratado contratado={carga.contratado} compacto />
+        </div>
+      )}
       <h3 className="mt-3 truncate text-sm font-bold text-white">{cliente?.nome ?? 'Cliente não encontrado'}</h3>
       <p className="mt-1 truncate text-xs text-rtc-mist/75">{trajeto}</p>
-      {/* O motorista é escolhido na Contratação; até ela ser ligada, aparece "A definir". */}
+      {/* O motorista é escolhido na Contratação; até lá, aparece "A definir". */}
       <p className="mt-2 flex items-center gap-1.5 truncate text-xs">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-3.5 shrink-0 text-rtc-mist/70">
           <circle cx="12" cy="8" r="4" />
@@ -43,7 +50,7 @@ export default function CargaCard({ carga, cliente, destinatario, podeArrastar, 
         )}
       </p>
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs text-rtc-mist/70">
-        <span className="truncate">{carga.mercadoria_nome || carga.tipo_carga} · {pesoKg(carga.peso_kg)}</span>
+        <span className="truncate">{carga.mercadoria_nome || carga.tipo_carga} · {pesoKg(pesoDaCarga(carga))}</span>
         <span className="shrink-0">{formatarData(carga.criada_em)}</span>
       </div>
     </button>

@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react'
 import AppShell from './components/AppShell.jsx'
-import CargaModal from './components/CargaModal.jsx'
+import CargaAberta from './components/CargaAberta.jsx'
 import ConfiguracoesModal from './components/ConfiguracoesModal.jsx'
 import NovaCargaModal from './components/NovaCargaModal.jsx'
 import Toast from './components/Toast.jsx'
+import { useAtualizacaoAutomatica } from './hooks/useAtualizacaoAutomatica.js'
 import { useCargas } from './hooks/useCargas.js'
 import { useCatalogos } from './hooks/useCatalogos.js'
 import { useConfiguracoes } from './hooks/useConfiguracoes.js'
@@ -52,6 +53,11 @@ export default function App() {
   const atualizarDados = useCallback(async () => {
     await Promise.all([recarregarCargas(), recarregarCatalogos()])
   }, [recarregarCargas, recarregarCatalogos])
+
+  // O Painel TV já tem o próprio relógio (RNF01).
+  const sincronizando = Boolean(me.usuario) && !ROTA_TV
+  useAtualizacaoAutomatica(cargasState.sincronizar, 15, sincronizando)
+  useAtualizacaoAutomatica(catalogosState.sincronizar, 60, sincronizando)
 
   async function criarCarga(dados) {
     const carga = await cargasState.criar(dados)
@@ -143,9 +149,9 @@ export default function App() {
           onCreate={criarCarga}
         />
       )}
-      {cargaSelecionada && (
-        <CargaModal
-          key={`${cargaSelecionada.id}-${cargaSelecionada.atualizada_em}-${cargaSelecionada.padrao_embarque}`}
+      {cargaSelecionadaId && (
+        <CargaAberta
+          key={cargaSelecionadaId}
           carga={cargaSelecionada}
           usuario={me.usuario}
           catalogos={catalogosState}

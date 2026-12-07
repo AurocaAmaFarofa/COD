@@ -1,27 +1,43 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CAMPOS_CARGA } from '../config/camposCarga.js'
 import { formatarData, nomeModulo } from '../utils/formatadores.js'
-import { aplicarFrete, camposObrigatoriosAusentes, camposVisiveis, podeEditarCamposDoModulo, usuarioPodeEditarModulo } from '../utils/regras.js'
+import { aplicarFrete, camposObrigatoriosAusentes, camposVisiveis, pesosDiferentes, podeEditarCamposDoModulo, usuarioPodeEditarModulo } from '../utils/regras.js'
+import BuscaCampoCarga from './BuscaCampoCarga.jsx'
 import CaminhaoDaCarga from './CaminhaoDaCarga.jsx'
 import CampoCarga from './CampoCarga.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
+import ContratacaoCarga from './ContratacaoCarga.jsx'
 import ModalBase from './ModalBase.jsx'
 
-export default function CargaModal({ carga, usuario, catalogos, operacoes, notify, onClose }) {
+export default function CargaModal({ carga, usuario, catalogos, operacoes, notify, onClose, aviso, bloqueado, onEdicao }) {
   const [draft, setDraft] = useState(carga)
   const [confirmacao, setConfirmacao] = useState(false)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
+  // Id do campo sendo pesquisado pela lupa (cliente, destinatário ou mercadoria); null = fechada.
+  const [campoBusca, setCampoBusca] = useState(null)
+  const [contratacaoMudou, setContratacaoMudou] = useState(false)
 
   const cliente = catalogos.clientes.find((item) => item.id === carga.cliente_id)
   const destinatario = catalogos.clientes.find((item) => item.id === carga.destinatario_id)
   // Todos os campos do Comercial (para salvar) e só os que aparecem para este tipo de frete (na tela).
   const campos = CAMPOS_CARGA.comercial
-  const camposNaTela = camposVisiveis(draft)
+  // "Pesos diferentes": o peso final (informado na Contratação) aparece aqui, só para leitura.
+  const camposNaTela = camposVisiveis(draft).flatMap((field) =>
+    field.id === 'peso_kg' && pesosDiferentes(draft)
+      ? [field, { id: 'peso_final', label: 'Peso final (kg)', type: 'number', readOnly: true, dica: 'Informado pela Contratação.' }]
+      : [field],
+  )
   // Edita só se a carga estiver no Comercial e o usuário for do Comercial.
   const editavel = podeEditarCamposDoModulo(usuario, carga, 'comercial')
   const podeCancelar = usuarioPodeEditarModulo(usuario, 'comercial')
   const mudou = campos.some(({ id }) => String(draft[id] ?? '') !== String(carga[id] ?? ''))
+
+  // Há algo em andamento que uma atualização automática não pode apagar?
+  const emEdicao = (editavel && mudou) || contratacaoMudou || confirmacao || Boolean(campoBusca)
+  useEffect(() => {
+    onEdicao(emEdicao)
+  }, [emEdicao, onEdicao])
 
   const detalhes = useMemo(() => [
     ['Criada em', formatarData(carga.criada_em)],
@@ -70,7 +86,7 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
       const value = draft[field.id]
       return [
         field.id,
-        ['number', 'currency'].includes(field.type)
+        ['number', 'currency', 'percent'].includes(field.type)
           ? value === '' || value == null ? null : Number(value)
           : value,
       ]
@@ -106,6 +122,8 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
         subtitle={`${nomeModulo(carga.modulo_atual)} · ${carga.status === 'cancelada' ? 'Cancelada' : 'Em andamento'}`}
         onClose={onClose}
       >
+        {aviso}
+
         <CaminhaoDaCarga carga={draft} catalogos={catalogos} cliente={cliente} destinatario={destinatario} />
 
         <div className="mb-6 grid gap-3 rounded-xl border border-white/10 bg-white/5 p-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -136,11 +154,12 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
                     carga={draft}
                     error={fieldErrors[field.id]}
                     onChange={(value) => alterarCampo(field.id, value)}
+                    onSearch={() => setCampoBusca(field.id)}
                   />
                 </div>
               ))}
             </div>
-            {editavel && mudou && (
+            {editavel && mudou && !bloqueado && (
               <div className="mt-4 flex justify-end">
                 <button type="button" onClick={salvarComercial} className="rounded-lg bg-sky-300 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-200">
                   Salvar Comercial
@@ -148,6 +167,8 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
               </div>
             )}
           </section>
+
+          <ContratacaoCarga carga={carga} usuario={usuario} catalogos={catalogos} operacoes={operacoes} notify={notify} bloqueado={bloqueado} onMudou={setContratacaoMudou} />
         </div>
 
         {error && <p role="alert" className="mt-4 rounded-lg bg-rose-950/50 px-3 py-2 text-sm text-rose-200">{error}</p>}
@@ -158,6 +179,18 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
           )}
         </footer>
       </ModalBase>
+
+      {campoBusca && (
+        <BuscaCampoCarga
+          campo={campoBusca}
+          catalogos={catalogos}
+          onSelecionar={(id) => {
+            alterarCampo(campoBusca, id)
+            setCampoBusca(null)
+          }}
+          onFechar={() => setCampoBusca(null)}
+        />
+      )}
 
       {confirmacao && (
         <ConfirmDialog

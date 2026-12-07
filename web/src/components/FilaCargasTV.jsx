@@ -1,6 +1,6 @@
 import { MODULOS } from '../config/modulos.js'
 import { corDoModulo } from '../config/coresModulos.js'
-import { moeda, pesoKg } from '../utils/formatadores.js'
+import { carroceriasDaCarga, moeda, pesoDaCarga, pesoKg } from '../utils/formatadores.js'
 
 const dataCurta = (iso) => (iso ? iso.split('-').reverse().slice(0, 2).join('/') : '—')
 const ordemModulo = (id) => MODULOS.findIndex((modulo) => modulo.id === id)
@@ -64,7 +64,7 @@ export default function FilaCargasTV({ cargas, catalogos }) {
                 </td>
                 <td className="whitespace-nowrap px-5 py-4 text-sm">
                   <p className="font-semibold text-white">{carga.mercadoria_nome || '—'}</p>
-                  <p className="text-rtc-mist/75">{carga.tipo_carga} · {carga.tipo_carroceria} · {pesoKg(carga.peso_kg)}</p>
+                  <p className="text-rtc-mist/75">{carga.tipo_carga} · {carroceriasDaCarga(carga)} · {pesoKg(pesoDaCarga(carga))}</p>
                 </td>
                 <td className="whitespace-nowrap px-5 py-4 text-right tabular-nums">
                   <p className="text-base font-bold text-white">{moeda(carga.frete_bruto)}</p>

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import CampoCarga from './CampoCarga.jsx'
 import ModalBase from './ModalBase.jsx'
-import BuscaClienteModal from './BuscaClienteModal.jsx'
-import { aplicarFrete, camposObrigatoriosAusentes, camposVisiveis, clientesDoCampo } from '../utils/regras.js'
+import BuscaCampoCarga from './BuscaCampoCarga.jsx'
+import { aplicarFrete, camposObrigatoriosAusentes, camposVisiveis } from '../utils/regras.js'
 
 const dadosVazios = {
   cliente_id: '',
@@ -13,8 +13,9 @@ const dadosVazios = {
   tolerancia_carregamento: '',
   data_limite_entrega: '',
   tipo_carga: '',
-  tipo_carroceria: '',
+  tipo_carroceria: [],
   frete_empresa_tipo: '',
+  peso_tipo: 'peso único',
   peso_kg: '',
   valor_tonelada: '',
   frete_bruto: '',
@@ -120,9 +121,9 @@ export default function NovaCargaModal({ catalogos, onClose, onCreate }) {
       </form>
     </ModalBase>
     {campoBusca && (
-      <BuscaClienteModal
-        titulo={campoBusca === 'cliente_id' ? 'Buscar cliente' : 'Buscar destinatário'}
-        clientes={clientesDoCampo(catalogos.clientes, campoBusca)}
+      <BuscaCampoCarga
+        campo={campoBusca}
+        catalogos={catalogos}
         onSelecionar={selecionarNaBusca}
         onFechar={() => setCampoBusca(null)}
       />

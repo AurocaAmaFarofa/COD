@@ -517,7 +517,7 @@ router.put('/proprietarios/:id', exigirLogin, tratar(async (req, res) => {
 // MOTORISTAS (RF09). Exclusão: inativar ou apagar de vez.
 // =====================================================================
 const SQL_MOTORISTAS = `
-  SELECT m.id, m.nome, m.cpf, m.telefone, v.id AS veiculo_id, v.placa_cavalo
+  SELECT m.id, m.nome, m.cpf, m.telefone, m.codigo_atua, v.id AS veiculo_id, v.placa_cavalo
     FROM motoristas m
     LEFT JOIN veiculos v ON v.motorista_id = m.id AND v.ativo`
 
@@ -527,6 +527,8 @@ function montarMotorista(row) {
     nome: row.nome,
     cpf: formatarCpf(row.cpf),
     telefone: row.telefone ?? '',
+    // Vazio nos motoristas cadastrados antes do db/014 (o sistema pede na próxima edição).
+    codigo_atua: row.codigo_atua ?? '',
     veiculo: row.veiculo_id ? { id: String(row.veiculo_id), placa_cavalo: row.placa_cavalo } : null,
   }
 }
@@ -539,7 +541,20 @@ async function buscarMotorista(id, client = db) {
 function lerMotorista(corpo) {
   const nome = lerNome(corpo.nome)
   exigir(nome, 'Informe o nome do motorista.')
-  return { nome, cpf: lerCpf(corpo.cpf), telefone: lerTelefone(corpo.telefone) }
+  const codigoAtua = texto(corpo.codigo_atua, 30)
+  exigir(codigoAtua, 'Informe o Código ATUA do motorista.')
+  return { nome, cpf: lerCpf(corpo.cpf), telefone: lerTelefone(corpo.telefone), codigoAtua }
+}
+
+// O Código ATUA não repete entre motoristas (nem com um inativo, que pode ser reativado).
+async function conferirCodigoAtua(client, codigo, ignorarId = null) {
+  const { rows } = await client.query(
+    'SELECT ativo FROM motoristas WHERE lower(codigo_atua) = lower($1) AND ($2::bigint IS NULL OR id <> $2)',
+    [codigo, ignorarId],
+  )
+  exigir(!rows.length, rows[0]?.ativo
+    ? 'Já existe um motorista com este Código ATUA.'
+    : 'Este Código ATUA pertence a um motorista inativo.', 409)
 }
 
 router.get('/motoristas', exigirLogin, tratar(async (req, res) => {
@@ -556,14 +571,16 @@ router.post('/motoristas', exigirLogin, tratar(async (req, res) => {
     if (existente[0]) {
       exigir(!existente[0].ativo, 'Já existe um motorista com este CPF.', 409)
       id = existente[0].id
+      await conferirCodigoAtua(client, dados.codigoAtua, id)
       await client.query(
-        'UPDATE motoristas SET nome = $1, telefone = $2, ativo = TRUE, atualizado_em = now() WHERE id = $3',
-        [dados.nome, dados.telefone, id],
+        'UPDATE motoristas SET nome = $1, telefone = $2, codigo_atua = $3, ativo = TRUE, atualizado_em = now() WHERE id = $4',
+        [dados.nome, dados.telefone, dados.codigoAtua, id],
       )
     } else {
+      await conferirCodigoAtua(client, dados.codigoAtua)
       const { rows } = await client.query(
-        'INSERT INTO motoristas (nome, cpf, telefone) VALUES ($1, $2, $3) RETURNING id',
-        [dados.nome, dados.cpf, dados.telefone],
+        'INSERT INTO motoristas (nome, cpf, telefone, codigo_atua) VALUES ($1, $2, $3, $4) RETURNING id',
+        [dados.nome, dados.cpf, dados.telefone, dados.codigoAtua],
       )
       id = rows[0].id
     }
@@ -580,9 +597,10 @@ router.put('/motoristas/:id', exigirLogin, tratar(async (req, res) => {
   const motorista = await db.transacao(async (client) => {
     const antes = await buscarMotorista(id, client)
     exigir(antes, 'Motorista não encontrado.', 404)
+    await conferirCodigoAtua(client, dados.codigoAtua, id)
     await client.query(
-      'UPDATE motoristas SET nome = $1, cpf = $2, telefone = $3, atualizado_em = now() WHERE id = $4',
-      [dados.nome, dados.cpf, dados.telefone, id],
+      'UPDATE motoristas SET nome = $1, cpf = $2, telefone = $3, codigo_atua = $4, atualizado_em = now() WHERE id = $5',
+      [dados.nome, dados.cpf, dados.telefone, dados.codigoAtua, id],
     )
     const depois = await buscarMotorista(id, client)
     await auditar(client, req, 'motorista_alterado', 'motorista', id, antes, depois)

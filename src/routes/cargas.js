@@ -5,13 +5,19 @@ const { registrarAcao } = require('../auth/auditoria')
 const { exigir, texto, idValido } = require('../cadastros/validacao')
 const { tratar } = require('./tratarErros')
 
-// Cargas: só os campos do Comercial existem por enquanto (RF03).
+// Cargas: campos do Comercial (RF03) e da Contratação.
 // Toda regra de permissão é repetida aqui, independente do que o front mostra (RF02, RN02, RN08).
 const router = express.Router()
 router.use(exigirLogin)
 
 // Módulos que aparecem no quadro, em ordem (igual a web/src/config/modulos.js).
 const FLUXO = ['comercial', 'contratacao']
+
+// Carrocerias do cadastro de veículos (sem Truck/Toco, que são tipos de veículo).
+// Igual a web/src/config/veiculos.js e aos CHECKs do db/014.
+const CARROCERIAS = ['Sider', 'Graneleiro', 'Grade Baixa', 'Baú', 'Baú Frigorífico', 'Caçamba', 'Prancha', 'Porta-contêiner', 'Tanque']
+const TIPOS_VEICULO = ['Toco', 'Truck', 'Carreta', 'Bitrem', 'Tritrem', 'Rodotrem']
+const FORMAS_PAGAMENTO = ['REPOM', 'PIX', 'Outro']
 
 // Campos do Comercial: nome no front -> coluna no banco, tipo e se é obrigatório
 // (igual a web/src/config/camposObrigatoriosCarga.js).
@@ -24,15 +30,18 @@ const CAMPOS = {
   tolerancia_carregamento: { coluna: 'tolerancia_carregamento', tipo: 'data', rotulo: 'Tolerância' },
   data_limite_entrega: { coluna: 'data_limite_entrega', tipo: 'data', obrigatorio: true, rotulo: 'Data limite de entrega' },
   tipo_carga: { coluna: 'tipo_carga', tipo: 'opcao', opcoes: ['Paletizada', 'Sacaria', 'Big Bag'], obrigatorio: true, rotulo: 'Tipo de carga' },
-  tipo_carroceria: { coluna: 'tipo_carroceria', tipo: 'opcao', opcoes: ['Sider', 'Graneleiro', 'Grade Baixa', 'Baú'], obrigatorio: true, rotulo: 'Tipo de carroceria' },
+  // Várias carrocerias aceitas para a carga.
+  tipo_carroceria: { coluna: 'tipo_carroceria', tipo: 'lista', opcoes: CARROCERIAS, obrigatorio: true, rotulo: 'Tipo de carroceria' },
   // Frete empresa: "por tonelada" (frete bruto = peso em kg ÷ 1000 × R$ por tonelada) ou "fechada"
   // (frete bruto digitado). Peso e R$/t só são obrigatórios no "por tonelada" (ver aplicarRegrasFrete).
   frete_empresa_tipo: { coluna: 'frete_tipo', tipo: 'opcao', opcoes: ['por tonelada', 'fechada'], obrigatorio: true, rotulo: 'Frete empresa' },
+  // Peso único: o peso do Comercial vale até o fim. Pesos diferentes: a Contratação informa o peso final.
+  peso_tipo: { coluna: 'peso_tipo', tipo: 'opcao', opcoes: ['peso único', 'pesos diferentes'], obrigatorio: true, rotulo: 'Definição do peso' },
   peso_kg: { coluna: 'peso', tipo: 'numero', rotulo: 'Peso da carga (kg)' },
   valor_tonelada: { coluna: 'valor_tonelada', tipo: 'numero', rotulo: 'R$ por tonelada' },
   frete_bruto: { coluna: 'frete_bruto', tipo: 'numero', rotulo: 'Frete bruto' },
   frete_motorista: { coluna: 'frete_motorista', tipo: 'numero', obrigatorio: true, rotulo: 'Frete motorista' },
-  pedagio_tipo: { coluna: 'pedagio_tipo', tipo: 'opcao', opcoes: ['incluso', '+ pedágio'], obrigatorio: true, rotulo: 'Pedágio' },
+  pedagio_tipo: { coluna: 'pedagio_tipo', tipo: 'opcao', opcoes: ['incluso', '+ pedágio', 'sem pedágio'], obrigatorio: true, rotulo: 'Pedágio' },
   valor_pedagio: { coluna: 'valor_pedagio', tipo: 'numero', rotulo: 'Valor do pedágio' },
   rota: { coluna: 'rota', tipo: 'texto', max: 500, rotulo: 'Rota' },
   icms_tipo: { coluna: 'icms_tipo', tipo: 'opcao', opcoes: ['incluso', '+ ICMS'], obrigatorio: true, rotulo: 'ICMS' },
@@ -40,29 +49,66 @@ const CAMPOS = {
   taxa_descarga: { coluna: 'taxa_descarga', tipo: 'texto', max: 100, rotulo: 'Taxa de descarga' },
   valor_descarga: { coluna: 'valor_descarga', tipo: 'numero', obrigatorio: true, rotulo: 'Valor da descarga' },
 }
-const NUMERICOS = Object.keys(CAMPOS).filter((campo) => CAMPOS[campo].tipo === 'numero')
+
+// Campos da Contratação (tabela carga_contratacao). Todos obrigatórios, menos o peso final
+// (só com "pesos diferentes") e o texto de "Outro" no pagamento (ver aplicarRegrasContratacao).
+// Igual a web/src/config/camposCarga.js.
+const CAMPOS_CONTRATACAO = {
+  contratado: { coluna: 'contratado', tipo: 'booleano', obrigatorio: true, rotulo: 'Contratado?' },
+  valor_motorista: { coluna: 'valor_motorista', tipo: 'numero', rotulo: 'Valor fechado com o motorista' },
+  motorista_id: { coluna: 'motorista_id', tipo: 'id', rotulo: 'Motorista' },
+  peso_final: { coluna: 'peso', tipo: 'numero', rotulo: 'Peso final (kg)' },
+  tipo_veiculo: { coluna: 'tipo_veiculo', tipo: 'opcao', opcoes: TIPOS_VEICULO, rotulo: 'Tipo de veículo contratado' },
+  carroceria_veiculo: { coluna: 'tipo_carroceria', tipo: 'opcao', opcoes: CARROCERIAS, rotulo: 'Tipo da carroceria do veículo' },
+  forma_pagamento: { coluna: 'forma_pagamento', tipo: 'opcao', opcoes: FORMAS_PAGAMENTO, rotulo: 'Forma de pagamento' },
+  forma_pagamento_outro: { coluna: 'forma_pagamento_outro', tipo: 'texto', max: 100, rotulo: 'Outra forma de pagamento' },
+  // Percentual do valor fechado com o motorista (o valor em R$ é calculado na tela).
+  percentual_adiantamento: { coluna: 'percentual_adiantamento', tipo: 'numero', max: 100, rotulo: 'Percentual de adiantamento' },
+  modelo_tag: { coluna: 'modelo_tag', tipo: 'texto', max: 100, rotulo: 'Modelo TAG' },
+}
+const NUMERICOS = [...Object.entries(CAMPOS), ...Object.entries(CAMPOS_CONTRATACAO)]
+  .filter(([, regra]) => regra.tipo === 'numero')
+  .map(([campo]) => campo)
+// Campos de texto da Contratação que voltam como '' quando vazios.
+const TEXTOS_CONTRATACAO = [
+  'motorista_id', 'motorista_nome', 'veiculo_id', 'placa_veiculo', 'tipo_veiculo', 'carroceria_veiculo',
+  'forma_pagamento', 'forma_pagamento_outro', 'modelo_tag',
+]
 
 const SQL_CARGAS = `
   SELECT c.id, lower(m.codigo) AS modulo_atual, c.status, c.criada_em, c.atualizada_em,
          cc.cliente_id::text, cc.local_embarque_id::text, cc.destinatario_id::text,
          cc.mercadoria_id::text, me.nome AS mercadoria_nome,
          cc.dia_embarque, cc.tolerancia_carregamento, cc.data_limite_entrega,
-         cc.tipo_carga, cc.tipo_carroceria, cc.peso AS peso_kg,
+         cc.tipo_carga, cc.tipo_carroceria, cc.peso_tipo, cc.peso AS peso_kg,
          cc.frete_tipo AS frete_empresa_tipo, cc.valor_tonelada, cc.frete_bruto, cc.frete_motorista, cc.pedagio_tipo, cc.valor_pedagio, cc.rota,
          cc.icms_tipo, cc.aliquota AS aliquota_icms, cc.taxa_descarga, cc.valor_descarga,
-         cc.padrao_embarque_snapshot AS padrao_embarque
+         cc.padrao_embarque_snapshot AS padrao_embarque,
+         ct.contratado, ct.valor_motorista, ct.motorista_id::text, mo.nome AS motorista_nome,
+         COALESCE(ve.id, vm.id)::text AS veiculo_id, COALESCE(ve.placa_cavalo, vm.placa_cavalo) AS placa_veiculo,
+         ct.peso AS peso_final, ct.tipo_veiculo, ct.tipo_carroceria AS carroceria_veiculo, ct.forma_pagamento,
+         ct.forma_pagamento_outro, ct.percentual_adiantamento, ct.modelo_tag
     FROM cargas c
     JOIN carga_comercial cc ON cc.carga_id = c.id
     JOIN modulos m ON m.id = c.modulo_atual_id
-    LEFT JOIN mercadorias me ON me.id = cc.mercadoria_id`
+    LEFT JOIN mercadorias me ON me.id = cc.mercadoria_id
+    LEFT JOIN carga_contratacao ct ON ct.carga_id = c.id
+    LEFT JOIN motoristas mo ON mo.id = ct.motorista_id
+    LEFT JOIN veiculos ve ON ve.id = ct.veiculo_id
+    -- Contratado sem placas e o motorista ganhou um caminhão depois: mostra o caminhão atual.
+    LEFT JOIN veiculos vm ON ct.veiculo_id IS NULL AND vm.motorista_id = ct.motorista_id AND vm.ativo`
 
 // Formato que o front usa: ids em texto, números como number e vazios como ''.
 function montarCarga(row) {
   const carga = { ...row, id: String(row.id) }
   for (const campo of NUMERICOS) carga[campo] = row[campo] == null ? '' : Number(row[campo])
-  for (const campo of ['tolerancia_carregamento', 'rota', 'taxa_descarga', 'padrao_embarque', 'mercadoria_id', 'mercadoria_nome']) {
+  for (const campo of ['tolerancia_carregamento', 'rota', 'taxa_descarga', 'padrao_embarque', 'mercadoria_id', 'mercadoria_nome', 'peso_tipo', ...TEXTOS_CONTRATACAO]) {
     carga[campo] = row[campo] ?? ''
   }
+  // Lista de carrocerias aceitas (as cargas antigas tinham só uma).
+  carga.tipo_carroceria = row.tipo_carroceria ?? []
+  // null = a Contratação ainda não preencheu nada.
+  carga.contratado = row.contratado ?? null
   return carga
 }
 
@@ -90,9 +136,9 @@ function dataValida(valor) {
 }
 
 // Converte um campo vindo do front para o valor do banco. Vazio vira null.
-function lerCampo(campo, valor) {
-  const regra = CAMPOS[campo]
-  const vazio = valor === null || valor === undefined || String(valor).trim() === ''
+function lerCampo(campo, valor, mapa = CAMPOS) {
+  const regra = mapa[campo]
+  const vazio = valor === null || valor === undefined || String(valor).trim() === '' || (Array.isArray(valor) && !valor.length)
   if (vazio) {
     exigir(!regra.obrigatorio, `Preencha o campo "${regra.rotulo}".`)
     return null
@@ -109,6 +155,13 @@ function lerCampo(campo, valor) {
     case 'opcao':
       exigir(regra.opcoes.includes(valor), `Opção inválida em "${regra.rotulo}".`)
       return valor
+    case 'lista':
+      // Sem repetição e na ordem das opções, para comparar alterações sem falso positivo.
+      exigir(Array.isArray(valor) && valor.every((item) => regra.opcoes.includes(item)), `Opção inválida em "${regra.rotulo}".`)
+      return regra.opcoes.filter((opcao) => valor.includes(opcao))
+    case 'booleano':
+      exigir(typeof valor === 'boolean', `Escolha "Sim" ou "Não" em "${regra.rotulo}".`)
+      return valor
     case 'numero': {
       const numero = Number(valor)
       exigir(Number.isFinite(numero) && numero >= 0, `Valor inválido em "${regra.rotulo}".`)
@@ -121,9 +174,13 @@ function lerCampo(campo, valor) {
   }
 }
 
+const vazioParaNull = (valor) => (valor === '' || (Array.isArray(valor) && !valor.length) ? null : valor)
+
 // Frete empresa "por tonelada": exige peso (kg) e R$ por tonelada e calcula o frete bruto.
 // "fechada": o frete bruto é digitado e o R$ por tonelada não se aplica.
 function aplicarRegrasFrete(dados) {
+  // "Sem pedágio": não há valor de pedágio.
+  if (dados.pedagio_tipo === 'sem pedágio') dados.valor_pedagio = null
   if (dados.frete_empresa_tipo === 'por tonelada') {
     exigir(dados.peso_kg, 'Preencha o campo "Peso da carga (kg)": o frete é por tonelada.')
     exigir(dados.valor_tonelada, 'Preencha o campo "R$ por tonelada".')
@@ -260,7 +317,7 @@ router.patch('/:id', tratar(async (req, res) => {
     exigir(antes.modulo_atual === 'comercial', 'Esta carga não está no Comercial: os campos do Comercial não podem ser alterados agora.', 403)
     exigir(temModulo(req, 'comercial'), 'Você não tem permissão para alterar os campos do Comercial.', 403)
 
-    const atuais = Object.fromEntries(Object.keys(CAMPOS).map((campo) => [campo, antes[campo] === '' ? null : antes[campo]]))
+    const atuais = Object.fromEntries(Object.keys(CAMPOS).map((campo) => [campo, vazioParaNull(antes[campo])]))
     const novos = { ...atuais }
     for (const campo of enviados) novos[campo] = lerCampo(campo, corpo[campo])
     // Obrigatórios valem para a carga inteira (ex.: carga antiga sem mercadoria pede o campo ao editar).
@@ -296,6 +353,96 @@ router.patch('/:id', tratar(async (req, res) => {
 }))
 
 // ---------------------------------------------------------------------
+// Contratação: a carga precisa estar na Contratação e o usuário ter o módulo.
+// O corpo traz todos os campos da área (a tela sempre manda o formulário inteiro).
+// ---------------------------------------------------------------------
+
+// Todos os campos são obrigatórios. Exceções: o peso final só existe quando o Comercial
+// marcou "pesos diferentes", e o texto de "Outro" só quando a forma de pagamento é "Outro".
+function aplicarRegrasContratacao(dados, carga) {
+  const pesosDiferentes = carga.peso_tipo === 'pesos diferentes'
+  if (!pesosDiferentes) dados.peso_final = null
+  if (dados.forma_pagamento !== 'Outro') dados.forma_pagamento_outro = null
+  for (const [campo, regra] of Object.entries(CAMPOS_CONTRATACAO)) {
+    if (campo === 'forma_pagamento_outro' || (campo === 'peso_final' && !pesosDiferentes)) continue
+    exigir(dados[campo] !== null, `Preencha o campo "${regra.rotulo}".`)
+  }
+  exigir(dados.forma_pagamento !== 'Outro' || dados.forma_pagamento_outro, 'Informe qual é a outra forma de pagamento.')
+  return dados
+}
+
+// O que cada módulo exige para a carga avançar ao próximo.
+// Contratação: área preenchida, caminhão contratado e motorista com caminhão vinculado
+// (pode-se salvar a Contratação com um motorista sem placas, mas não avançar com ele).
+function conferirSaida(carga) {
+  if (carga.modulo_atual !== 'contratacao') return
+  exigir(carga.contratado !== null, 'Preencha e salve a área da Contratação antes de avançar a carga.')
+  exigir(carga.contratado === true, 'A carga só avança depois de contratada (Contratado? = Sim).')
+  exigir(carga.veiculo_id, `O motorista ${carga.motorista_nome} não tem caminhão vinculado: vincule um caminhão a ele no cadastro antes de avançar a carga.`)
+}
+
+// Motorista ativo (ou o que já estava na carga, mesmo que inativado depois) e o caminhão
+// dele no momento da contratação. Sem caminhão vinculado = contratado sem placas.
+async function conferirMotorista(client, motoristaId, motoristaAtual) {
+  if (!motoristaId) return null
+  const { rows } = await client.query(
+    `SELECT v.id::text AS veiculo_id
+       FROM motoristas m
+       LEFT JOIN veiculos v ON v.motorista_id = m.id AND v.ativo
+      WHERE m.id = $1 AND (m.ativo OR m.id = $2::bigint)`,
+    [motoristaId, motoristaAtual || null],
+  )
+  exigir(rows.length, 'Selecione um motorista válido.')
+  return rows[0].veiculo_id
+}
+
+router.put('/:id/contratacao', tratar(async (req, res) => {
+  const id = lerIdCarga(req.params.id)
+  const corpo = req.body ?? {}
+  const desconhecido = Object.keys(corpo).find((campo) => !CAMPOS_CONTRATACAO[campo])
+  exigir(!desconhecido, `O campo "${desconhecido}" não pertence à Contratação.`, 403)
+
+  const resultado = await db.transacao(async (client) => {
+    const antes = await buscarCarga(id, client, { travar: true })
+    exigir(antes, 'Carga não encontrada.', 404)
+    exigir(antes.modulo_atual === 'contratacao', 'Esta carga não está na Contratação: os campos da Contratação não podem ser alterados agora.', 403)
+    exigir(temModulo(req, 'contratacao'), 'Você não tem permissão para alterar os campos da Contratação.', 403)
+
+    const dados = aplicarRegrasContratacao(
+      Object.fromEntries(Object.keys(CAMPOS_CONTRATACAO).map((campo) => [campo, lerCampo(campo, corpo[campo], CAMPOS_CONTRATACAO)])),
+      antes,
+    )
+    const veiculoId = await conferirMotorista(client, dados.motorista_id, antes.motorista_id)
+
+    const campos = Object.keys(CAMPOS_CONTRATACAO)
+    const colunas = [...campos.map((campo) => CAMPOS_CONTRATACAO[campo].coluna), 'veiculo_id', 'atualizado_por']
+    const valores = [...campos.map((campo) => dados[campo]), veiculoId, req.usuario.id]
+    await client.query(
+      `INSERT INTO carga_contratacao (carga_id, ${colunas.join(', ')})
+       VALUES ($1, ${colunas.map((_, i) => `$${i + 2}`).join(', ')})
+       ON CONFLICT (carga_id) DO UPDATE SET
+         ${colunas.map((coluna) => `${coluna} = EXCLUDED.${coluna}`).join(', ')}, atualizado_em = now()`,
+      [id, ...valores],
+    )
+    await client.query('UPDATE cargas SET atualizada_em = now() WHERE id = $1', [id])
+
+    // RF19: campo, valor anterior e valor novo.
+    const depois = await buscarCarga(id, client)
+    const comparados = [...campos, 'veiculo_id']
+    const alterados = comparados.filter((campo) => String(antes[campo] ?? '') !== String(depois[campo] ?? ''))
+    if (alterados.length) {
+      await auditar(
+        client, req, 'carga_contratacao_alterada', id,
+        Object.fromEntries(alterados.map((campo) => [campo, antes[campo]])),
+        Object.fromEntries(alterados.map((campo) => [campo, depois[campo]])),
+      )
+    }
+    return depois
+  })
+  res.json(resultado)
+}))
+
+// ---------------------------------------------------------------------
 // Movimento entre módulos (RF04, RF12, RN02): só sai do módulo do usuário,
 // avança uma etapa ou volta da Contratação para o Comercial.
 // ---------------------------------------------------------------------
@@ -315,7 +462,16 @@ router.post('/:id/mover', tratar(async (req, res) => {
     const avanco = indiceDestino === indiceOrigem + 1
     const devolucao = origem === 'contratacao' && destino === 'comercial'
     exigir(avanco || devolucao, 'Movimento não permitido para esta carga.', 403)
+    if (avanco) {
+      conferirSaida(carga)
+      // Grava o caminhão com que a carga saiu da Contratação.
+      if (origem === 'contratacao') {
+        await client.query('UPDATE carga_contratacao SET veiculo_id = $1 WHERE carga_id = $2', [carga.veiculo_id, id])
+      }
+    }
 
+    // Ao voltar, as áreas dos módulos seguintes ficam guardadas: aparecem em "somente leitura"
+    // até a carga chegar de novo ao módulo delas.
     const moduloId = await idDoModulo(client, destino)
     await client.query('UPDATE cargas SET modulo_atual_id = $1, atualizada_em = now() WHERE id = $2', [moduloId, id])
     await auditar(client, req, devolucao ? 'carga_devolvida' : 'carga_movida', id, { modulo: origem }, { modulo: destino })
@@ -341,6 +497,7 @@ router.post('/:id/cancelar', tratar(async (req, res) => {
        VALUES ($1, $2, $3, $4, $5)`,
       [id, carga.cliente_id, carga.frete_bruto === '' ? null : carga.frete_bruto, motivo, req.usuario.id],
     )
+    await client.query('DELETE FROM carga_contratacao WHERE carga_id = $1', [id])
     await client.query('DELETE FROM carga_comercial WHERE carga_id = $1', [id])
     await client.query('DELETE FROM cargas WHERE id = $1', [id])
     await auditar(client, req, 'carga_cancelada', id, carga, null, motivo)

@@ -1,3 +1,4 @@
+import { mascaraPlaca } from '../utils/mascaras.js'
 import { clientesDoCampo } from '../utils/regras.js'
 
 // Campo sem permissão: mesmo fundo de um campo editável, com texto mais apagado e sem borda.
@@ -36,6 +37,16 @@ function SelectField({
     // Carga antiga cuja mercadoria foi inativada: mantém o nome visível no campo.
     if (value && !options.some((option) => option.value === value) && carga.mercadoria_nome) {
       options.unshift({ value, label: carga.mercadoria_nome })
+    }
+  } else if (field.type === 'motorista') {
+    // Com o caminhão vinculado aparece a placa; sem caminhão, "sem placas".
+    options = (catalogos.motoristas ?? []).map((item) => ({
+      value: item.id,
+      label: `${item.nome} · ${item.veiculo ? mascaraPlaca(item.veiculo.placa_cavalo) : 'sem placas'}`,
+    }))
+    // Motorista inativado depois de contratado: mantém o nome visível no campo.
+    if (value && !options.some((option) => option.value === value) && carga.motorista_nome) {
+      options.unshift({ value, label: carga.motorista_nome })
     }
   } else if (field.type === 'select') {
     options = field.options.map((option) => ({ value: option, label: option }))
@@ -116,6 +127,80 @@ function SelectField({
   )
 }
 
+const formatoMoeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+
+// Número (ou texto numérico) -> "R$ 1.234,56"; vazio continua vazio.
+function formatarMoedaCampo(valor) {
+  if (valor === '' || valor == null || !Number.isFinite(Number(valor))) return ''
+  return formatoMoeda.format(Number(valor))
+}
+
+// Texto digitado -> número em reais (centavos pelos dois últimos dígitos).
+function lerMoedaCampo(texto) {
+  const digitos = String(texto).replace(/\D/g, '').slice(0, 13)
+  return digitos ? Number(digitos) / 100 : ''
+}
+
+// Opções lado a lado, como botões. Várias marcadas (multiselect) ou uma só (radio, simnao).
+function GrupoOpcoes({ field, value, disabled, error, onChange }) {
+  const opcoes =
+    field.type === 'simnao'
+      ? [{ valor: true, rotulo: 'Sim' }, { valor: false, rotulo: 'Não' }]
+      : field.options.map((opcao) => ({ valor: opcao, rotulo: opcao }))
+  const multipla = field.type === 'multiselect'
+  const marcados = multipla ? (Array.isArray(value) ? value : []) : [value]
+
+  function alternar(valor) {
+    if (!multipla) return onChange(valor)
+    const proximos = marcados.includes(valor) ? marcados.filter((item) => item !== valor) : [...marcados, valor]
+    // Mantém a ordem da lista de opções.
+    onChange(field.options.filter((opcao) => proximos.includes(opcao)))
+  }
+
+  return (
+    <div
+      role={multipla ? 'group' : 'radiogroup'}
+      aria-labelledby={`${field.id}-rotulo`}
+      aria-invalid={Boolean(error)}
+      aria-describedby={error ? `${field.id}-error` : undefined}
+      className="mt-1.5 flex flex-wrap gap-2"
+    >
+      {opcoes.map(({ valor, rotulo }) => {
+        const ativo = marcados.includes(valor)
+        return (
+          <button
+            key={String(valor)}
+            type="button"
+            role={multipla ? 'checkbox' : 'radio'}
+            aria-checked={ativo}
+            disabled={disabled}
+            onClick={() => alternar(valor)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+              ativo
+                ? 'border-sky-300 bg-sky-300/15 font-semibold text-sky-200'
+                : 'border-white/15 bg-[var(--campo)] text-white/80 hover:border-white/30'
+            } ${disabled ? 'cursor-not-allowed opacity-50 hover:border-white/15' : 'cursor-pointer'}`}
+          >
+            <span
+              aria-hidden="true"
+              className={`grid size-4 place-items-center border ${multipla ? 'rounded' : 'rounded-full'} ${
+                ativo ? 'border-sky-300 bg-sky-300 text-slate-950' : 'border-white/30'
+              }`}
+            >
+              {ativo && (multipla ? (
+                <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" className="size-3"><path d="m2.5 6 2.5 2.5 4.5-5" /></svg>
+              ) : (
+                <span className="size-1.5 rounded-full bg-slate-950" />
+              ))}
+            </span>
+            {rotulo}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function CampoCarga({
   field,
   value,
@@ -130,8 +215,27 @@ export default function CampoCarga({
     disabled || field.readOnly || (field.type === 'local' && !carga.cliente_id)
   const controlClass = controlDisabled ? classeBloqueada : classeEditavel
 
+  // Grupo de opções: não fica dentro de <label> (clicar no rótulo marcaria a primeira opção).
+  if (['multiselect', 'radio', 'simnao'].includes(field.type)) {
+    return (
+      <div className="block text-sm font-semibold text-rtc-mist">
+        <span id={`${field.id}-rotulo`}>
+          {field.label}
+          {field.required && <span className="ml-1 text-sky-300">*</span>}
+        </span>
+        <GrupoOpcoes field={field} value={value} disabled={controlDisabled} error={error} onChange={onChange} />
+        {field.dica && <span className="mt-1 block text-xs font-normal text-rtc-mist/70">{field.dica}</span>}
+        {error && (
+          <span id={`${field.id}-error`} role="alert" className="mt-1 block text-xs text-rose-300">
+            {error}
+          </span>
+        )}
+      </div>
+    )
+  }
+
   const control =
-    ['cliente', 'local', 'mercadoria'].includes(field.type) || field.type === 'select' ? (
+    ['cliente', 'local', 'mercadoria', 'motorista'].includes(field.type) || field.type === 'select' ? (
       <SelectField
         field={{ ...field, error }}
         value={value}
@@ -153,23 +257,34 @@ export default function CampoCarga({
         onChange={(event) => onChange(event.target.value)}
         className={controlClass}
       />
+    ) : field.type === 'currency' ? (
+      // Valor em R$ com centavos: digita só números e os dois últimos são os centavos
+      // ("15050" vira "R$ 150,50"). O valor guardado continua sendo um número.
+      <input
+        id={field.id}
+        type="text"
+        inputMode="numeric"
+        value={formatarMoedaCampo(value)}
+        placeholder="R$ 0,00"
+        disabled={controlDisabled}
+        required={field.required}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${field.id}-error` : undefined}
+        onChange={(event) => onChange(lerMoedaCampo(event.target.value))}
+        className={`${controlClass} tabular-nums`}
+      />
     ) : (
       <input
         id={field.id}
-        type={field.type === 'currency' ? 'number' : field.type}
+        type={field.type === 'percent' ? 'number' : field.type}
         value={value ?? ''}
         disabled={controlDisabled}
         required={field.required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${field.id}-error` : undefined}
-        min={
-          field.type === 'number' || field.type === 'currency' ? '0' : undefined
-        }
-        step={
-          field.type === 'currency' || field.id === 'aliquota_icms'
-            ? '0.01'
-            : undefined
-        }
+        min={['number', 'percent'].includes(field.type) ? '0' : undefined}
+        max={field.type === 'percent' ? '100' : undefined}
+        step={field.type === 'percent' || field.id === 'aliquota_icms' ? '0.01' : undefined}
         onChange={(event) => onChange(event.target.value)}
         className={controlClass}
       />

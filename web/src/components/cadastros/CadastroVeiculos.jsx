@@ -19,15 +19,15 @@ const veiculoVazio = () => ({
   eixos_cavalo: '',
   motorista_id: '',
   carretas: [], // [{ placa, eixos }]
-  // Com 3 placas: a 3ª é mesmo uma carreta? null = ainda não respondeu; false = a do meio é um dolly.
-  terceira_e_carreta: null,
+  // Com 3 placas a do meio começa como dolly; true = o usuário marcou que ela é uma carreta.
+  meio_e_carreta: false,
 })
 
-// Placas com o tipo de cada uma: com 3 placas e a resposta "não", a do meio é o dolly.
-function comTipos(linhas, terceiraECarreta) {
+// Placas com o tipo de cada uma: com 3 placas, a do meio é o dolly (a não ser que seja marcada como carreta).
+function comTipos(linhas, meioECarreta) {
   return linhas.map((linha, indice) => ({
     ...linha,
-    tipo: linhas.length === 3 && indice === 1 && terceiraECarreta === false ? 'dolly' : 'carreta',
+    tipo: linhas.length === 3 && indice === 1 && !meioECarreta ? 'dolly' : 'carreta',
   }))
 }
 
@@ -54,6 +54,7 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [buscandoMotorista, setBuscandoMotorista] = useState(false)
+  const [buscandoProprietario, setBuscandoProprietario] = useState(false)
   const [excluindo, setExcluindo] = useState(null)
 
   const alterar = (campo, valor) => setVeiculo((atual) => ({ ...atual, [campo]: valor }))
@@ -62,10 +63,10 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
   const totalConjunto = (Number(veiculo.eixos_cavalo) || 0) + veiculo.carretas.reduce((soma, carreta) => soma + (Number(carreta.eixos) || 0), 0)
   const alterarCarreta = (indice, campo, valor) =>
     alterar('carretas', veiculo.carretas.map((carreta, i) => (i === indice ? { ...carreta, [campo]: valor } : carreta)))
-  // Mudou a quantidade de placas: a pergunta sobre a 3ª placa volta a ficar sem resposta.
+  // Mudou a quantidade de placas: a do meio volta a ser dolly.
   const trocarCarretas = (lista) =>
-    setVeiculo((atual) => ({ ...atual, carretas: lista, terceira_e_carreta: lista.length === 3 ? atual.terceira_e_carreta : null }))
-  const placas = comTipos(veiculo.carretas, veiculo.terceira_e_carreta)
+    setVeiculo((atual) => ({ ...atual, carretas: lista, meio_e_carreta: lista.length === 3 ? atual.meio_e_carreta : false }))
+  const placas = comTipos(veiculo.carretas, veiculo.meio_e_carreta)
   const temDolly = placas.some((placa) => placa.tipo === 'dolly')
   // Nome de cada linha: "carreta 1", "dolly", "carreta 2"...
   const nomeDaLinha = (indice) => {
@@ -100,7 +101,7 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
         placa: mascaraPlaca(carreta.placa),
         eixos: String(carreta.eixos ?? estimado.carretas[indice] ?? ''),
       })),
-      terceira_e_carreta: item.carretas.length === 3 ? !item.carretas.some((carreta) => carreta.tipo === 'dolly') : null,
+      meio_e_carreta: item.carretas.length === 3 && !item.carretas.some((carreta) => carreta.tipo === 'dolly'),
     })
   }
 
@@ -114,7 +115,7 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
       carretas: TIPOS_SEM_CARRETA.includes(tipo)
         ? []
         : [...atual.carretas, ...Array.from({ length: Math.max(0, minimoDeCarretas(tipo) - atual.carretas.length) }, carretaVazia)],
-      terceira_e_carreta: TIPOS_SEM_CARRETA.includes(tipo) ? null : atual.terceira_e_carreta,
+      meio_e_carreta: TIPOS_SEM_CARRETA.includes(tipo) ? false : atual.meio_e_carreta,
     }))
   }
 
@@ -124,9 +125,8 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
     if (!veiculo.tipo_carroceria) return setErro('Escolha o tipo de carroceria.')
     // Linhas de carreta totalmente vazias são ignoradas.
     const linhas = veiculo.carretas.filter((carreta) => carreta.placa.trim() || String(carreta.eixos).trim())
-    if (linhas.length === 3 && veiculo.terceira_e_carreta === null) return setErro('Responda se a 3ª placa é mesmo uma carreta.')
     const carretas = []
-    for (const [indice, carreta] of comTipos(linhas, veiculo.terceira_e_carreta).entries()) {
+    for (const [indice, carreta] of comTipos(linhas, veiculo.meio_e_carreta).entries()) {
       const dolly = carreta.tipo === 'dolly'
       const nome = dolly ? 'do dolly' : `da carreta ${indice + 1}`
       if (!placaValida(carreta.placa)) return setErro(`Informe uma placa válida ${dolly ? 'para o dolly' : `para a carreta ${indice + 1}`}.`)
@@ -151,7 +151,7 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
     setSalvando(true)
     setErro('')
     try {
-      const { terceira_e_carreta: _resposta, ...dados } = veiculo
+      const { meio_e_carreta: _meio, ...dados } = veiculo
       const corpo = { ...dados, carroceria_truck: semCarreta ? veiculo.carroceria_truck : null, eixos, eixos_cavalo: eixosCavalo, carretas }
       if (editingId) {
         await atualizarVeiculo(editingId, corpo)
@@ -192,14 +192,18 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
           <input value={veiculo.placa_cavalo} onChange={(e) => alterar('placa_cavalo', mascaraPlaca(e.target.value))} className={`${inputClass} uppercase`} placeholder="ABC1D23" />
         </label>
 
-        <label className={labelClass}>Proprietário geral
-          <select value={veiculo.proprietario_id} onChange={(e) => alterar('proprietario_id', e.target.value)} className={inputClass}>
-            <option value="">Sem proprietário</option>
-            {catalogos.proprietarios.map((item) => (
-              <option key={item.id} value={item.id} className="bg-slate-900">{item.nome} · Código ATUA {item.codigo}</option>
-            ))}
-          </select>
-        </label>
+        <div>
+          <label htmlFor="proprietario_id" className={labelClass}>Proprietário geral</label>
+          <div className="flex items-start gap-2">
+            <select id="proprietario_id" value={veiculo.proprietario_id} onChange={(e) => alterar('proprietario_id', e.target.value)} className={inputClass}>
+              <option value="">Sem proprietário</option>
+              {catalogos.proprietarios.map((item) => (
+                <option key={item.id} value={item.id} className="bg-slate-900">{item.nome} · Código ATUA {item.codigo}</option>
+              ))}
+            </select>
+            <BotaoLupa rotulo="Pesquisar proprietário" onClick={() => setBuscandoProprietario(true)} />
+          </div>
+        </div>
 
         <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
           <label className={labelClass}>Tipo de carroceria *
@@ -275,7 +279,8 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
           {semCarreta && <p className="text-xs text-slate-500">{veiculo.tipo_carroceria} não leva carreta.</p>}
           {!semCarreta && !veiculo.carretas.length && <p className="text-xs text-slate-500">Nenhuma carreta adicionada (até {MAX_CARRETAS}).</p>}
           {veiculo.carretas.map((carreta, indice) => (
-            <div key={indice} className="flex items-end gap-2">
+            <div key={indice}>
+            <div className="flex items-end gap-2">
               <label className="block flex-1 text-xs text-slate-300">Placa {placas[indice]?.tipo === 'dolly' ? 'do' : 'da'} {nomeDaLinha(indice)}
                 <input
                   value={carreta.placa}
@@ -296,32 +301,20 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
               </label>
               <button type="button" onClick={() => trocarCarretas(veiculo.carretas.filter((_, i) => i !== indice))} className={`${botaoRemover} pb-3`}>Remover</button>
             </div>
-          ))}
-          {/* 3 placas: pergunta se a 3ª é carreta; se não for, a do meio vira o dolly. */}
-          {veiculo.carretas.length === 3 && (
-            <div role="group" aria-label="A 3ª placa é mesmo uma carreta?" className="aviso space-y-2 text-xs">
-              <p className="font-semibold">A 3ª placa é mesmo uma carreta?</p>
-              <p>Se não for, a placa do meio é tratada como o dolly (o engate com rodas entre as duas carretas).</p>
-              <div className="flex flex-wrap gap-2">
-                {[
-                  [true, 'Sim, são 3 carretas'],
-                  [false, 'Não, a do meio é um dolly'],
-                ].map(([valor, rotulo]) => (
-                  <button
-                    key={rotulo}
-                    type="button"
-                    aria-pressed={veiculo.terceira_e_carreta === valor}
-                    onClick={() => alterar('terceira_e_carreta', valor)}
-                    className={`cursor-pointer rounded-full px-3 py-1.5 font-semibold transition ${
-                      veiculo.terceira_e_carreta === valor ? 'bg-sky-300 text-slate-950' : 'border border-current hover:bg-white/10'
-                    }`}
-                  >
-                    {rotulo}
-                  </button>
-                ))}
-              </div>
+            {/* 3 placas: a do meio já é o dolly; o usuário só marca se for uma carreta. */}
+            {veiculo.carretas.length === 3 && indice === 1 && (
+              <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300" title="Dolly: o engate com rodas entre duas carretas.">
+                <input
+                  type="checkbox"
+                  checked={veiculo.meio_e_carreta}
+                  onChange={(e) => alterar('meio_e_carreta', e.target.checked)}
+                  className="size-3.5 accent-sky-300"
+                />
+                É uma carreta?
+              </label>
+            )}
             </div>
-          )}
+          ))}
           {!semCarreta && veiculo.tipo_carroceria && totalConjunto > 0 && (
             <p className="text-xs text-slate-400">
               Total do conjunto: <span className="font-semibold text-white">{totalConjunto} eixos</span>
@@ -382,6 +375,24 @@ export default function CadastroVeiculos({ catalogos, onRefresh, notify }) {
             setBuscandoMotorista(false)
           }}
           onFechar={() => setBuscandoMotorista(false)}
+        />
+      )}
+
+      {buscandoProprietario && (
+        <BuscaModal
+          titulo="Buscar proprietário"
+          subtitulo="Pesquise pelo nome ou pelo Código ATUA e selecione o proprietário."
+          placeholder="Digite o nome ou o Código ATUA"
+          vazio="Nenhum proprietário encontrado."
+          itens={catalogos.proprietarios}
+          textos={(item) => [item.nome, item.codigo]}
+          principal={(item) => item.nome}
+          detalhe={(item) => `Código ATUA ${item.codigo}`}
+          onSelecionar={(item) => {
+            alterar('proprietario_id', item.id)
+            setBuscandoProprietario(false)
+          }}
+          onFechar={() => setBuscandoProprietario(false)}
         />
       )}
 

@@ -13,6 +13,7 @@ export const CAMPOS_OBRIGATORIOS_CARGA = {
   tipo_carga: true,
   tipo_carroceria: true,
   frete_empresa_tipo: true,
+  peso_tipo: true,
   peso_kg: false,
   valor_tonelada: true,
   frete_bruto: true,

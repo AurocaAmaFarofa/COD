@@ -10,28 +10,36 @@ export function useCatalogos() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  const buscar = useCallback(async () => {
+    const [clientes, motoristas, proprietarios, veiculos, mercadorias] = await Promise.all([
+      listarClientes(),
+      listarMotoristas(),
+      listarProprietarios(),
+      listarVeiculos(),
+      listarMercadorias(),
+    ])
+    setDados({ clientes, motoristas, proprietarios, veiculos, mercadorias })
+    setError('')
+  }, [])
+
   const refresh = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const [clientes, motoristas, proprietarios, veiculos, mercadorias] = await Promise.all([
-        listarClientes(),
-        listarMotoristas(),
-        listarProprietarios(),
-        listarVeiculos(),
-        listarMercadorias(),
-      ])
-      setDados({ clientes, motoristas, proprietarios, veiculos, mercadorias })
+      await buscar()
     } catch (requestError) {
       setError(requestError.message || 'Não foi possível carregar os cadastros.')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [buscar])
+
+  // Em segundo plano: se falhar, mantém o que já está na tela e tenta de novo depois.
+  const sincronizar = useCallback(() => buscar().catch(() => {}), [buscar])
 
   useEffect(() => {
     Promise.resolve().then(refresh)
   }, [refresh])
 
-  return { ...dados, loading, error, refresh }
+  return { ...dados, loading, error, refresh, sincronizar }
 }
