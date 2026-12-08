@@ -13,3 +13,10 @@ export function prefixoMes(data) {
 export function mesAnterior(data) {
   return new Date(data.getFullYear(), data.getMonth() - 1, 1)
 }
+
+// Data e hora no fuso local, no formato do campo datetime-local (AAAA-MM-DDTHH:mm).
+export function dataHoraLocal(data) {
+  const hora = String(data.getHours()).padStart(2, '0')
+  const minuto = String(data.getMinutes()).padStart(2, '0')
+  return `${dataLocalISO(data)}T${hora}:${minuto}`
+}

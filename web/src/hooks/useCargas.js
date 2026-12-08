@@ -58,6 +58,7 @@ export function useCargas() {
     criar: (dados) => executar(cargasService.criarCarga, dados),
     atualizar: (id, dados) => executar(cargasService.atualizarCarga, id, dados),
     salvarContratacao: (id, dados, carga) => executar(cargasService.salvarContratacao, id, dados, carga),
+    salvarGr: (id, dados, carga) => executar(cargasService.salvarGr, id, dados, carga),
     mover: (id, destino) => executar(cargasService.moverCarga, id, destino),
     cancelar: (id, motivo) => executar(cargasService.cancelarCarga, id, motivo),
   }

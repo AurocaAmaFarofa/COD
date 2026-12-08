@@ -7,6 +7,7 @@ import CaminhaoDaCarga from './CaminhaoDaCarga.jsx'
 import CampoCarga from './CampoCarga.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import ContratacaoCarga from './ContratacaoCarga.jsx'
+import GrCarga from './GrCarga.jsx'
 import ModalBase from './ModalBase.jsx'
 
 export default function CargaModal({ carga, usuario, catalogos, operacoes, notify, onClose, aviso, bloqueado, onEdicao }) {
@@ -17,6 +18,7 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
   // Id do campo sendo pesquisado pela lupa (cliente, destinatário ou mercadoria); null = fechada.
   const [campoBusca, setCampoBusca] = useState(null)
   const [contratacaoMudou, setContratacaoMudou] = useState(false)
+  const [grMudou, setGrMudou] = useState(false)
 
   const cliente = catalogos.clientes.find((item) => item.id === carga.cliente_id)
   const destinatario = catalogos.clientes.find((item) => item.id === carga.destinatario_id)
@@ -34,7 +36,7 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
   const mudou = campos.some(({ id }) => String(draft[id] ?? '') !== String(carga[id] ?? ''))
 
   // Há algo em andamento que uma atualização automática não pode apagar?
-  const emEdicao = (editavel && mudou) || contratacaoMudou || confirmacao || Boolean(campoBusca)
+  const emEdicao = (editavel && mudou) || contratacaoMudou || grMudou || confirmacao || Boolean(campoBusca)
   useEffect(() => {
     onEdicao(emEdicao)
   }, [emEdicao, onEdicao])
@@ -169,6 +171,8 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
           </section>
 
           <ContratacaoCarga carga={carga} usuario={usuario} catalogos={catalogos} operacoes={operacoes} notify={notify} bloqueado={bloqueado} onMudou={setContratacaoMudou} />
+
+          <GrCarga carga={carga} usuario={usuario} operacoes={operacoes} notify={notify} bloqueado={bloqueado} onMudou={setGrMudou} />
         </div>
 
         {error && <p role="alert" className="mt-4 rounded-lg bg-rose-950/50 px-3 py-2 text-sm text-rose-200">{error}</p>}

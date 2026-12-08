@@ -5,6 +5,7 @@ import {
   validarContratacao,
   validarCriacaoCarga,
   validarEdicaoCarga,
+  validarGr,
   validarMovimento,
 } from '../utils/regras.js'
 
@@ -38,6 +39,12 @@ export async function atualizarCarga(id, dados, carga) {
 export async function salvarContratacao(id, dados, carga) {
   if (carga) validarContratacao(await getMe(), carga, dados)
   return apiRequest(`/cargas/${id}/contratacao`, { method: 'PUT', body: dados })
+}
+
+// Área do Gerenciamento de Risco: manda o formulário inteiro.
+export async function salvarGr(id, dados, carga) {
+  if (carga) validarGr(await getMe(), carga, dados)
+  return apiRequest(`/cargas/${id}/gr`, { method: 'PUT', body: dados })
 }
 
 // Arrastar a carga entre colunas.

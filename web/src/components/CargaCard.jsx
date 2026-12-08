@@ -1,5 +1,6 @@
 import { formatarData, pesoDaCarga, pesoKg } from '../utils/formatadores.js'
 import { SeloContratado } from './ContratacaoCarga.jsx'
+import { SeloGr } from './GrCarga.jsx'
 
 // Cartão da carga. Pode ser arrastado só quando o usuário tem acesso ao módulo em que ela está.
 export default function CargaCard({ carga, cliente, destinatario, podeArrastar, arrastando, onDragStart, onDragEnd, onClick }) {
@@ -32,6 +33,12 @@ export default function CargaCard({ carga, cliente, destinatario, podeArrastar, 
       {carga.modulo_atual === 'contratacao' && (
         <div className="mt-3">
           <SeloContratado contratado={carga.contratado} compacto />
+        </div>
+      )}
+      {/* No GR, o cartão mostra o status da carga. */}
+      {carga.modulo_atual === 'gr' && (
+        <div className="mt-3">
+          <SeloGr status={carga.status_gr} compacto />
         </div>
       )}
       <h3 className="mt-3 truncate text-sm font-bold text-white">{cliente?.nome ?? 'Cliente não encontrado'}</h3>

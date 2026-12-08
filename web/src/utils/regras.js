@@ -83,6 +83,20 @@ export function camposContratacaoAusentes(dados, carga) {
     .map((field) => field.id)
 }
 
+// GR: Sim/Não nos dois cadastros e o status. Data e hora só (e sempre) quando o cadastro é "Sim".
+// Igual a src/routes/cargas.js.
+export function camposGrVisiveis(dados) {
+  return CAMPOS_CARGA.gr
+    .filter((field) => field.type !== 'datetime-local' || dados?.[field.id.replace(/_em$/, '')] === true)
+    .map((field) => ({ ...field, required: true }))
+}
+
+export function camposGrAusentes(dados) {
+  return camposGrVisiveis(dados)
+    .filter((field) => (field.type === 'simnao' ? typeof dados[field.id] !== 'boolean' : vazio(dados[field.id])))
+    .map((field) => field.id)
+}
+
 // O que cada módulo exige para a carga avançar (igual a conferirSaida em src/routes/cargas.js).
 // Contratação: salva, contratada e com o motorista com caminhão vinculado.
 export function pendenciaParaAvancar(carga) {
@@ -134,6 +148,15 @@ export function validarEdicaoCarga(usuario, carga, dados) {
   }
   if (Object.keys(dados).some((campo) => CAMPOS_OBRIGATORIOS_CARGA[campo] !== undefined)) {
     validarCamposComerciais({ ...carga, ...dados })
+  }
+}
+
+export function validarGr(usuario, carga, dados) {
+  exigir(podeEditarCamposDoModulo(usuario, carga, 'gr'), 'Os campos do GR só podem ser alterados com a carga no Gerenciamento de Risco, por usuários do GR.')
+  const ausente = camposGrAusentes(dados)[0]
+  if (ausente) {
+    const campo = CAMPOS_CARGA.gr.find((item) => item.id === ausente)
+    exigir(false, `Preencha o campo "${campo?.label ?? ausente}".`)
   }
 }
 

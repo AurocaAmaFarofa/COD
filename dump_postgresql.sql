@@ -165,6 +165,25 @@ COMMENT ON COLUMN public.carga_contratacao.peso IS 'Peso final em kg (só quando
 
 
 --
+-- Name: carga_gr; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.carga_gr (
+    carga_id bigint NOT NULL,
+    cadastro_atua boolean NOT NULL,
+    cadastro_atua_em timestamp with time zone,
+    cadastro_apprtc boolean NOT NULL,
+    cadastro_apprtc_em timestamp with time zone,
+    status_gr character varying(30) NOT NULL,
+    atualizado_por bigint,
+    atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_gr_apprtc_em CHECK ((cadastro_apprtc = (cadastro_apprtc_em IS NOT NULL))),
+    CONSTRAINT ck_gr_atua_em CHECK ((cadastro_atua = (cadastro_atua_em IS NOT NULL))),
+    CONSTRAINT ck_gr_status CHECK (((status_gr)::text = ANY ((ARRAY['Aguardando documento'::character varying, 'Aprovado'::character varying, 'Reprovado'::character varying, 'Liberado'::character varying])::text[])))
+);
+
+
+--
 -- Name: cargas; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -642,6 +661,14 @@ ALTER TABLE ONLY public.carga_contratacao
 
 
 --
+-- Name: carga_gr carga_gr_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.carga_gr
+    ADD CONSTRAINT carga_gr_pkey PRIMARY KEY (carga_id);
+
+
+--
 -- Name: cargas_canceladas cargas_canceladas_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1078,6 +1105,22 @@ ALTER TABLE ONLY public.carga_contratacao
 
 
 --
+-- Name: carga_gr carga_gr_atualizado_por_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.carga_gr
+    ADD CONSTRAINT carga_gr_atualizado_por_fkey FOREIGN KEY (atualizado_por) REFERENCES public.usuarios(id);
+
+
+--
+-- Name: carga_gr carga_gr_carga_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.carga_gr
+    ADD CONSTRAINT carga_gr_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES public.cargas(id) ON DELETE CASCADE;
+
+
+--
 -- Name: cargas_canceladas cargas_canceladas_cancelado_por_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1222,6 +1265,13 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.carga_comercial TO kanban_app;
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.carga_contratacao TO kanban_app;
+
+
+--
+-- Name: TABLE carga_gr; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.carga_gr TO kanban_app;
 
 
 --

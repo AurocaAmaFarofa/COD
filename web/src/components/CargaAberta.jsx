@@ -54,6 +54,7 @@ export default function CargaAberta({ carga, operacoes, notify, onClose, ...prop
       operacoes={{
         atualizar: (...args) => gravar(operacoes.atualizar, ...args),
         salvarContratacao: (...args) => gravar(operacoes.salvarContratacao, ...args),
+        salvarGr: (...args) => gravar(operacoes.salvarGr, ...args),
         cancelar: (...args) => gravar(operacoes.cancelar, ...args),
       }}
       aviso={desatualizada && (

@@ -94,7 +94,19 @@ const contratacao = [
   { id: 'modelo_tag', label: 'Modelo TAG', type: 'text' },
 ]
 
+// Gerenciamento de Risco. Igual a src/routes/cargas.js.
+// A data e hora de cada cadastro só aparece quando ele é "Sim" (ver camposGrVisiveis).
+export const STATUS_GR = ['Aguardando documento', 'Aprovado', 'Reprovado', 'Liberado']
+const gr = [
+  { id: 'cadastro_atua', label: 'Cadastro ATUA', type: 'simnao' },
+  { id: 'cadastro_atua_em', label: 'Data e hora do cadastro ATUA', type: 'datetime-local' },
+  { id: 'cadastro_apprtc', label: 'Cadastro AppRTC', type: 'simnao' },
+  { id: 'cadastro_apprtc_em', label: 'Data e hora do cadastro AppRTC', type: 'datetime-local' },
+  { id: 'status_gr', label: 'Status da carga', type: 'radio', options: STATUS_GR },
+]
+
 export const CAMPOS_CARGA = {
   comercial,
   contratacao,
+  gr,
 }

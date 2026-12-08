@@ -278,7 +278,8 @@ html[data-tema='escuro'] .logo-tema {
   filter: none;
 }
 
-html[data-tema='escuro'] input[type='date']::-webkit-calendar-picker-indicator {
+html[data-tema='escuro'] input[type='date']::-webkit-calendar-picker-indicator,
+html[data-tema='escuro'] input[type='datetime-local']::-webkit-calendar-picker-indicator {
   filter: invert(1);
 }
 

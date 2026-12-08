@@ -5,19 +5,21 @@ const { registrarAcao } = require('../auth/auditoria')
 const { exigir, texto, idValido } = require('../cadastros/validacao')
 const { tratar } = require('./tratarErros')
 
-// Cargas: campos do Comercial (RF03) e da Contratação.
+// Cargas: campos do Comercial (RF03), da Contratação e do Gerenciamento de Risco (GR).
 // Toda regra de permissão é repetida aqui, independente do que o front mostra (RF02, RN02, RN08).
 const router = express.Router()
 router.use(exigirLogin)
 
 // Módulos que aparecem no quadro, em ordem (igual a web/src/config/modulos.js).
-const FLUXO = ['comercial', 'contratacao']
+const FLUXO = ['comercial', 'contratacao', 'gr']
 
 // Carrocerias do cadastro de veículos (sem Truck/Toco, que são tipos de veículo).
 // Igual a web/src/config/veiculos.js e aos CHECKs do db/014.
 const CARROCERIAS = ['Sider', 'Graneleiro', 'Grade Baixa', 'Baú', 'Baú Frigorífico', 'Caçamba', 'Prancha', 'Porta-contêiner', 'Tanque']
 const TIPOS_VEICULO = ['Toco', 'Truck', 'Carreta', 'Bitrem', 'Tritrem', 'Rodotrem']
 const FORMAS_PAGAMENTO = ['REPOM', 'PIX', 'Outro']
+// Igual a web/src/config/camposCarga.js e ao CHECK do db/016.
+const STATUS_GR = ['Aguardando documento', 'Aprovado', 'Reprovado', 'Liberado']
 
 // Campos do Comercial: nome no front -> coluna no banco, tipo e se é obrigatório
 // (igual a web/src/config/camposObrigatoriosCarga.js).
@@ -66,6 +68,14 @@ const CAMPOS_CONTRATACAO = {
   percentual_adiantamento: { coluna: 'percentual_adiantamento', tipo: 'numero', max: 100, rotulo: 'Percentual de adiantamento' },
   modelo_tag: { coluna: 'modelo_tag', tipo: 'texto', max: 100, rotulo: 'Modelo TAG' },
 }
+// Campos do GR (tabela carga_gr). A data e hora de cada cadastro só existe quando ele é "Sim".
+const CAMPOS_GR = {
+  cadastro_atua: { coluna: 'cadastro_atua', tipo: 'booleano', obrigatorio: true, rotulo: 'Cadastro ATUA' },
+  cadastro_atua_em: { coluna: 'cadastro_atua_em', tipo: 'datahora', rotulo: 'Data e hora do cadastro ATUA' },
+  cadastro_apprtc: { coluna: 'cadastro_apprtc', tipo: 'booleano', obrigatorio: true, rotulo: 'Cadastro AppRTC' },
+  cadastro_apprtc_em: { coluna: 'cadastro_apprtc_em', tipo: 'datahora', rotulo: 'Data e hora do cadastro AppRTC' },
+  status_gr: { coluna: 'status_gr', tipo: 'opcao', opcoes: STATUS_GR, obrigatorio: true, rotulo: 'Status da carga' },
+}
 const NUMERICOS = [...Object.entries(CAMPOS), ...Object.entries(CAMPOS_CONTRATACAO)]
   .filter(([, regra]) => regra.tipo === 'numero')
   .map(([campo]) => campo)
@@ -87,12 +97,14 @@ const SQL_CARGAS = `
          ct.contratado, ct.valor_motorista, ct.motorista_id::text, mo.nome AS motorista_nome,
          COALESCE(ve.id, vm.id)::text AS veiculo_id, COALESCE(ve.placa_cavalo, vm.placa_cavalo) AS placa_veiculo,
          ct.peso AS peso_final, ct.tipo_veiculo, ct.tipo_carroceria AS carroceria_veiculo, ct.forma_pagamento,
-         ct.forma_pagamento_outro, ct.percentual_adiantamento, ct.modelo_tag
+         ct.forma_pagamento_outro, ct.percentual_adiantamento, ct.modelo_tag,
+         gr.cadastro_atua, gr.cadastro_atua_em, gr.cadastro_apprtc, gr.cadastro_apprtc_em, gr.status_gr
     FROM cargas c
     JOIN carga_comercial cc ON cc.carga_id = c.id
     JOIN modulos m ON m.id = c.modulo_atual_id
     LEFT JOIN mercadorias me ON me.id = cc.mercadoria_id
     LEFT JOIN carga_contratacao ct ON ct.carga_id = c.id
+    LEFT JOIN carga_gr gr ON gr.carga_id = c.id
     LEFT JOIN motoristas mo ON mo.id = ct.motorista_id
     LEFT JOIN veiculos ve ON ve.id = ct.veiculo_id
     -- Contratado sem placas e o motorista ganhou um caminhão depois: mostra o caminhão atual.
@@ -109,6 +121,12 @@ function montarCarga(row) {
   carga.tipo_carroceria = row.tipo_carroceria ?? []
   // null = a Contratação ainda não preencheu nada.
   carga.contratado = row.contratado ?? null
+  // GR: null / '' = ainda não preenchido. Data e hora em ISO (o front mostra no fuso local).
+  for (const campo of ['cadastro_atua', 'cadastro_apprtc']) {
+    carga[campo] = row[campo] ?? null
+    carga[`${campo}_em`] = row[`${campo}_em`]?.toISOString() ?? ''
+  }
+  carga.status_gr = row.status_gr ?? ''
   return carga
 }
 
@@ -152,6 +170,13 @@ function lerCampo(campo, valor, mapa = CAMPOS) {
     case 'data':
       exigir(dataValida(String(valor)), `Data inválida em "${regra.rotulo}".`)
       return String(valor)
+    case 'datahora': {
+      // Exige o fuso na data enviada: sem ele o servidor poderia gravar outro horário.
+      const data = new Date(String(valor))
+      exigir(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(String(valor))
+        && dataValida(String(valor).slice(0, 10)) && !Number.isNaN(data.getTime()), `Data e hora inválidas em "${regra.rotulo}".`)
+      return data.toISOString()
+    }
     case 'opcao':
       exigir(regra.opcoes.includes(valor), `Opção inválida em "${regra.rotulo}".`)
       return valor
@@ -443,6 +468,55 @@ router.put('/:id/contratacao', tratar(async (req, res) => {
 }))
 
 // ---------------------------------------------------------------------
+// Gerenciamento de Risco: a carga precisa estar no GR e o usuário ter o módulo.
+// Como na Contratação, a tela manda o formulário inteiro.
+// ---------------------------------------------------------------------
+router.put('/:id/gr', tratar(async (req, res) => {
+  const id = lerIdCarga(req.params.id)
+  const corpo = req.body ?? {}
+  const desconhecido = Object.keys(corpo).find((campo) => !CAMPOS_GR[campo])
+  exigir(!desconhecido, `O campo "${desconhecido}" não pertence ao Gerenciamento de Risco.`, 403)
+
+  const resultado = await db.transacao(async (client) => {
+    const antes = await buscarCarga(id, client, { travar: true })
+    exigir(antes, 'Carga não encontrada.', 404)
+    exigir(antes.modulo_atual === 'gr', 'Esta carga não está no Gerenciamento de Risco: os campos do GR não podem ser alterados agora.', 403)
+    exigir(temModulo(req, 'gr'), 'Você não tem permissão para alterar os campos do GR.', 403)
+
+    const campos = Object.keys(CAMPOS_GR)
+    const dados = Object.fromEntries(campos.map((campo) => [campo, lerCampo(campo, corpo[campo], CAMPOS_GR)]))
+    for (const campo of ['cadastro_atua', 'cadastro_apprtc']) {
+      const quando = `${campo}_em`
+      if (!dados[campo]) dados[quando] = null
+      else exigir(dados[quando], `Preencha o campo "${CAMPOS_GR[quando].rotulo}".`)
+    }
+
+    const colunas = [...campos.map((campo) => CAMPOS_GR[campo].coluna), 'atualizado_por']
+    await client.query(
+      `INSERT INTO carga_gr (carga_id, ${colunas.join(', ')})
+       VALUES ($1, ${colunas.map((_, i) => `$${i + 2}`).join(', ')})
+       ON CONFLICT (carga_id) DO UPDATE SET
+         ${colunas.map((coluna) => `${coluna} = EXCLUDED.${coluna}`).join(', ')}, atualizado_em = now()`,
+      [id, ...campos.map((campo) => dados[campo]), req.usuario.id],
+    )
+    await client.query('UPDATE cargas SET atualizada_em = now() WHERE id = $1', [id])
+
+    // RF19: campo, valor anterior e valor novo.
+    const depois = await buscarCarga(id, client)
+    const alterados = campos.filter((campo) => String(antes[campo] ?? '') !== String(depois[campo] ?? ''))
+    if (alterados.length) {
+      await auditar(
+        client, req, 'carga_gr_alterada', id,
+        Object.fromEntries(alterados.map((campo) => [campo, antes[campo]])),
+        Object.fromEntries(alterados.map((campo) => [campo, depois[campo]])),
+      )
+    }
+    return depois
+  })
+  res.json(resultado)
+}))
+
+// ---------------------------------------------------------------------
 // Movimento entre módulos (RF04, RF12, RN02): só sai do módulo do usuário,
 // avança uma etapa ou volta da Contratação para o Comercial.
 // ---------------------------------------------------------------------
@@ -497,6 +571,7 @@ router.post('/:id/cancelar', tratar(async (req, res) => {
        VALUES ($1, $2, $3, $4, $5)`,
       [id, carga.cliente_id, carga.frete_bruto === '' ? null : carga.frete_bruto, motivo, req.usuario.id],
     )
+    await client.query('DELETE FROM carga_gr WHERE carga_id = $1', [id])
     await client.query('DELETE FROM carga_contratacao WHERE carga_id = $1', [id])
     await client.query('DELETE FROM carga_comercial WHERE carga_id = $1', [id])
     await client.query('DELETE FROM cargas WHERE id = $1', [id])
