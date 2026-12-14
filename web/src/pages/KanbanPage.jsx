@@ -1,9 +1,32 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { MODULOS } from '../config/modulos.js'
 import { corDoModulo } from '../config/coresModulos.js'
+import BarraFiltrosKanban from '../components/BarraFiltrosKanban.jsx'
 import CargaCard from '../components/CargaCard.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import ListaCargas from '../components/ListaCargas.jsx'
+import { FILTRO_VAZIO, filtrarCargas, filtroAtivo } from '../utils/filtroCargas.js'
 import { usuarioPodeEditarModulo, validarMovimento } from '../utils/regras.js'
+
+// Preferências da busca que ficam guardadas no navegador (quadro ou lista, ocultar módulos vazios).
+function usePreferencia(chave, inicial) {
+  const [valor, setValor] = useState(() => {
+    try {
+      const salvo = localStorage.getItem(chave)
+      return salvo === null ? inicial : JSON.parse(salvo)
+    } catch {
+      return inicial
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(chave, JSON.stringify(valor))
+    } catch {
+      // Navegador sem armazenamento: a preferência vale só nesta tela.
+    }
+  }, [chave, valor])
+  return [valor, setValor]
+}
 
 function movimentoPermitido(usuario, carga, destino) {
   try {
@@ -20,6 +43,14 @@ export default function KanbanPage({ cargas, catalogos, usuario, loading, error,
   const arrastando = cargas.find((carga) => carga.id === cargaArrastada?.id && carga.modulo_atual === cargaArrastada.modulo_atual) ?? null
   const [colunaAlvo, setColunaAlvo] = useState(null)
   const [devolucao, setDevolucao] = useState(null)
+  const [filtro, setFiltro] = useState(FILTRO_VAZIO)
+  const [visao, setVisao] = usePreferencia('kanban.visao', 'quadro')
+  const [ocultarVazios, setOcultarVazios] = usePreferencia('kanban.ocultarVazios', false)
+
+  const buscando = filtroAtivo(filtro)
+  const encontradas = useMemo(() => filtrarCargas(cargas, filtro, catalogos.clientes), [cargas, filtro, catalogos.clientes])
+  // Com busca e a opção ligada, só aparecem os módulos que têm alguma carga encontrada.
+  const colunas = MODULOS.filter((modulo) => !(buscando && ocultarVazios) || encontradas.some((carga) => carga.modulo_atual === modulo.id))
 
   function concluirMovimento(carga, destino) {
     if (carga.modulo_atual === 'contratacao' && destino === 'comercial') {
@@ -41,7 +72,7 @@ export default function KanbanPage({ cargas, catalogos, usuario, loading, error,
   }
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm font-semibold text-sky-300">Operação logística</p>
@@ -58,10 +89,32 @@ export default function KanbanPage({ cargas, catalogos, usuario, loading, error,
       {error && <div role="alert" className="rounded-2xl border border-rose-300/20 bg-rose-950/40 px-4 py-3 text-sm text-rose-200">{error}</div>}
       {loading && <p className="text-sm text-rtc-mist/70">Atualizando cargas...</p>}
 
+      <BarraFiltrosKanban
+        filtro={filtro}
+        onFiltro={setFiltro}
+        clientes={catalogos.clientes}
+        cargas={cargas}
+        total={cargas.length}
+        encontradas={encontradas.length}
+        visao={visao}
+        onVisao={setVisao}
+        ocultarVazios={ocultarVazios}
+        onOcultarVazios={setOcultarVazios}
+      />
+
+      {visao === 'lista' && <ListaCargas cargas={encontradas} clientes={catalogos.clientes} onOpen={onOpen} />}
+
+      {visao === 'quadro' && !colunas.length && (
+        <p className="rounded-3xl border border-dashed border-white/15 px-4 py-16 text-center text-sm text-rtc-mist">
+          Nenhuma carga encontrada com esses filtros.
+        </p>
+      )}
+
       {/* Os 5 módulos aparecem; os que ainda não foram liberados não recebem cargas. */}
+      {visao === 'quadro' && colunas.length > 0 && (
       <div className="grid auto-cols-[minmax(265px,1fr)] grid-flow-col gap-4 overflow-x-auto pb-4">
-        {MODULOS.map((modulo) => {
-          const cargasDaColuna = cargas.filter((carga) => carga.modulo_atual === modulo.id)
+        {colunas.map((modulo) => {
+          const cargasDaColuna = encontradas.filter((carga) => carga.modulo_atual === modulo.id)
           const bloqueado = !modulo.habilitado
           const alvoValido = !bloqueado && arrastando && arrastando.modulo_atual !== modulo.id && movimentoPermitido(usuario, arrastando, modulo.id)
           const alvoInvalido = arrastando && arrastando.modulo_atual !== modulo.id && !alvoValido
@@ -120,7 +173,7 @@ export default function KanbanPage({ cargas, catalogos, usuario, loading, error,
                 ))}
                 {!cargasDaColuna.length && (
                   <p className={`rounded-2xl border border-dashed px-3 py-8 text-center text-xs ${emAlvo ? 'border-sky-300 text-sky-200' : 'border-white/15 text-rtc-mist/60'}`}>
-                    {emAlvo ? 'Solte aqui' : bloqueado ? 'Módulo ainda não liberado' : 'Nenhuma carga neste módulo'}
+                    {emAlvo ? 'Solte aqui' : bloqueado ? 'Módulo ainda não liberado' : buscando ? 'Nenhuma carga encontrada' : 'Nenhuma carga neste módulo'}
                   </p>
                 )}
                 {emAlvo && cargasDaColuna.length > 0 && (
@@ -131,6 +184,7 @@ export default function KanbanPage({ cargas, catalogos, usuario, loading, error,
           )
         })}
       </div>
+      )}
 
       {devolucao && (
         <ConfirmDialog

@@ -58,3 +58,13 @@ export async function cancelarCarga(id, motivo = '') {
   validarCancelamento(await getMe())
   return apiRequest(`/cargas/${id}/cancelar`, { method: 'POST', body: { motivo } })
 }
+
+// Histórico da carga (eventos da auditoria em linguagem de quem usa o quadro) e quantos
+// eventos de outras pessoas o usuário ainda não viu.
+export function listarHistorico(id) {
+  return apiRequest(`/cargas/${id}/historico`)
+}
+
+export function marcarHistoricoVisto(id) {
+  return apiRequest(`/cargas/${id}/historico/visto`, { method: 'POST' })
+}

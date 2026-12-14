@@ -568,3 +568,137 @@ html[data-tema='escuro'] {
     radial-gradient(60% 55% at 50% 45%, color-mix(in srgb, var(--texto) 7%, transparent), transparent 70%),
     linear-gradient(to bottom, transparent 72%, color-mix(in srgb, var(--texto) 6%, transparent));
 }
+
+/* ---------- Histórico da carga (painel ao lado do modal) ----------
+ * Telas grandes: o "trilho" abre a largura do painel ao lado do modal, que desliza para a esquerda.
+ * Telas menores: o painel cobre o lado direito por cima do modal.
+ * Entrada e saída por @keyframes (fade + leve deslize). O modo sem animações desliga as
+ * animações e o componente troca de fase na hora. */
+.historico-trilho {
+  flex-shrink: 0;
+}
+
+.historico-entrando .historico-painel {
+  animation: historico-painel-entrar 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.historico-saindo .historico-painel {
+  animation: historico-painel-sair 260ms ease both;
+}
+
+@media (min-width: 1024px) {
+  .historico-trilho {
+    display: flex;
+    width: 24.75rem;
+    overflow: hidden;
+  }
+
+  .historico-entrando {
+    animation: historico-trilho-abrir 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .historico-saindo {
+    animation: historico-trilho-fechar 320ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+
+  .historico-painel {
+    flex-shrink: 0;
+    width: 24rem;
+    margin-left: 0.75rem;
+    max-height: 92vh;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .historico-painel {
+    position: fixed;
+    z-index: 75;
+    top: 0.75rem;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    width: min(24rem, calc(100vw - 1.5rem));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .historico-trilho,
+  .historico-painel {
+    animation: none !important;
+  }
+}
+
+@keyframes historico-painel-entrar {
+  from {
+    opacity: 0;
+    transform: translateX(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes historico-painel-sair {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(18px) scale(0.985);
+  }
+}
+
+@keyframes historico-trilho-abrir {
+  from {
+    width: 0;
+  }
+  to {
+    width: 24.75rem;
+  }
+}
+
+@keyframes historico-trilho-fechar {
+  from {
+    width: 24.75rem;
+  }
+  to {
+    width: 0;
+  }
+}
+
+/* Número de novidades do histórico: aparece com um pulo curto. */
+@media (prefers-reduced-motion: no-preference) {
+  .selo-novidade {
+    animation: selo-novidade 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .popover-entrada {
+    animation: popover-entrada 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+@keyframes selo-novidade {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes popover-entrada {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -2,7 +2,9 @@ import { MODULOS_ATIVOS } from '../config/modulos.js'
 
 export function formatarData(data) {
   if (!data) return '—'
-  return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(data))
+  // "AAAA-MM-DD" sozinho seria lido como meia-noite em UTC e, no Brasil, viraria o dia anterior.
+  const soDia = typeof data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data)
+  return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(soDia ? `${data}T00:00:00` : data))
 }
 
 export function nomeModulo(id) {

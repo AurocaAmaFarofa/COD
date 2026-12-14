@@ -10,7 +10,7 @@ import ContratacaoCarga from './ContratacaoCarga.jsx'
 import GrCarga from './GrCarga.jsx'
 import ModalBase from './ModalBase.jsx'
 
-export default function CargaModal({ carga, usuario, catalogos, operacoes, notify, onClose, aviso, bloqueado, onEdicao }) {
+export default function CargaModal({ carga, usuario, catalogos, operacoes, notify, onClose, aviso, bloqueado, onEdicao, acoes, lateral }) {
   const [draft, setDraft] = useState(carga)
   const [confirmacao, setConfirmacao] = useState(false)
   const [error, setError] = useState('')
@@ -123,6 +123,8 @@ export default function CargaModal({ carga, usuario, catalogos, operacoes, notif
         title={`${carga.id.toUpperCase()} · ${cliente?.nome ?? 'Carga'}`}
         subtitle={`${nomeModulo(carga.modulo_atual)} · ${carga.status === 'cancelada' ? 'Cancelada' : 'Em andamento'}`}
         onClose={onClose}
+        acoes={acoes}
+        lateral={lateral}
       >
         {aviso}
 

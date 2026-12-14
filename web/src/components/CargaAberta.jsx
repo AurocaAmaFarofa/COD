@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import CargaModal from './CargaModal.jsx'
+import { useHistoricoCarga } from '../hooks/useHistoricoCarga.js'
+import { BotaoHistorico, PainelHistorico } from './HistoricoCarga.jsx'
 
 // O que, mudando no servidor, exige redesenhar o modal.
 const versao = (carga) => `${carga.atualizada_em}|${carga.padrao_embarque}|${carga.veiculo_id}`
@@ -13,6 +15,13 @@ export default function CargaAberta({ carga, operacoes, notify, onClose, ...prop
   const [exibida, setExibida] = useState(carga)
   const [emEdicao, setEmEdicao] = useState(false)
   const [salvando, setSalvando] = useState(false)
+  // O histórico fica aqui (e não no CargaModal), porque o modal é redesenhado do zero a cada versão da carga.
+  const [historicoAberto, setHistoricoAberto] = useState(false)
+  // Anima só quando o usuário abre; se o modal for redesenhado com o painel aberto, ele já aparece no lugar.
+  const [animarHistorico, setAnimarHistorico] = useState(true)
+  const historicoAnimado = useCallback(() => setAnimarHistorico(false), [])
+  const historico = useHistoricoCarga(exibida?.id ?? carga?.id, carga?.atualizada_em ?? exibida?.atualizada_em, historicoAberto)
+  const fecharHistorico = useCallback(() => setHistoricoAberto(false), [])
 
   const mudouFora = Boolean(exibida) && (!carga || versao(carga) !== versao(exibida))
 
@@ -51,6 +60,17 @@ export default function CargaAberta({ carga, operacoes, notify, onClose, ...prop
       onClose={onClose}
       onEdicao={setEmEdicao}
       bloqueado={desatualizada}
+      acoes={(
+        <BotaoHistorico
+          aberto={historicoAberto}
+          naoVistos={historico.naoVistos}
+          onClick={() => {
+            setAnimarHistorico(true)
+            setHistoricoAberto((atual) => !atual)
+          }}
+        />
+      )}
+      lateral={<PainelHistorico aberto={historicoAberto} animar={animarHistorico} historico={historico} onFechar={fecharHistorico} onAnimado={historicoAnimado} />}
       operacoes={{
         atualizar: (...args) => gravar(operacoes.atualizar, ...args),
         salvarContratacao: (...args) => gravar(operacoes.salvarContratacao, ...args),

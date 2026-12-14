@@ -287,6 +287,117 @@ router.get('/cancelamentos', tratar(async (req, res) => {
   })))
 }))
 
+// ---------------------------------------------------------------------
+// Histórico da carga: os eventos da auditoria (RF19) em linguagem de quem usa o quadro.
+// Ids viram nomes aqui; datas, valores e pesos são formatados na tela pelo "tipo".
+// ---------------------------------------------------------------------
+const EVENTOS_HISTORICO = ['carga_criada', 'carga_alterada', 'carga_contratacao_alterada', 'carga_gr_alterada', 'carga_movida', 'carga_devolvida']
+const MODULO_DO_EVENTO = { carga_alterada: 'comercial', carga_contratacao_alterada: 'contratacao', carga_gr_alterada: 'gr' }
+const TIPO_NA_TELA = {
+  valor_tonelada: 'moeda', frete_bruto: 'moeda', frete_motorista: 'moeda', valor_pedagio: 'moeda', valor_descarga: 'moeda', valor_motorista: 'moeda',
+  peso_kg: 'peso', peso_final: 'peso',
+  aliquota_icms: 'percentual', percentual_adiantamento: 'percentual',
+}
+// Campos que guardam um id: a consulta que devolve o nome de cada um.
+const NOMES_POR_ID = {
+  cliente_id: 'SELECT id::text, nome FROM clientes WHERE id = ANY($1::bigint[])',
+  destinatario_id: 'SELECT id::text, nome FROM clientes WHERE id = ANY($1::bigint[])',
+  local_embarque_id: 'SELECT id::text, nome_local AS nome FROM locais_embarque WHERE id = ANY($1::bigint[])',
+  mercadoria_id: 'SELECT id::text, nome FROM mercadorias WHERE id = ANY($1::bigint[])',
+  motorista_id: 'SELECT id::text, nome FROM motoristas WHERE id = ANY($1::bigint[])',
+  veiculo_id: 'SELECT id::text, placa_cavalo AS nome FROM veiculos WHERE id = ANY($1::bigint[])',
+}
+const REGRA_DO_CAMPO = { ...CAMPOS, ...CAMPOS_CONTRATACAO, ...CAMPOS_GR, veiculo_id: { tipo: 'id', rotulo: 'Caminhão (placa)' } }
+const ORDEM_DOS_CAMPOS = Object.keys(REGRA_DO_CAMPO)
+
+function tipoNaTela(campo) {
+  const tipo = REGRA_DO_CAMPO[campo]?.tipo
+  if (TIPO_NA_TELA[campo]) return TIPO_NA_TELA[campo]
+  return { data: 'data', datahora: 'datahora', booleano: 'booleano', lista: 'lista' }[tipo] ?? 'texto'
+}
+
+async function nomesDosIds(eventos) {
+  const pedidos = {}
+  for (const evento of eventos) {
+    for (const lado of ['antes', 'depois']) {
+      for (const [campo, valor] of Object.entries(evento.detalhes?.[lado] ?? {})) {
+        if (NOMES_POR_ID[campo] && valor) (pedidos[campo] ??= new Set()).add(String(valor))
+      }
+    }
+  }
+  const nomes = {}
+  await Promise.all(Object.entries(pedidos).map(async ([campo, ids]) => {
+    const { rows } = await db.query(NOMES_POR_ID[campo], [[...ids].filter((id) => /^\d+$/.test(id))])
+    nomes[campo] = Object.fromEntries(rows.map((row) => [row.id, row.nome]))
+  }))
+  return nomes
+}
+
+function montarEvento(row, nomes, usuarioId) {
+  const { antes, depois, motivo } = row.detalhes ?? {}
+  const item = {
+    id: String(row.id),
+    evento: row.evento,
+    quando: row.criado_em,
+    autor: row.autor_nome || row.email || 'Usuário removido',
+    meu: String(row.usuario_id) === String(usuarioId),
+    motivo: motivo || '',
+  }
+  if (row.evento === 'carga_movida' || row.evento === 'carga_devolvida') {
+    return { ...item, de: antes?.modulo ?? '', para: depois?.modulo ?? '' }
+  }
+  if (row.evento === 'carga_criada') return { ...item, modulo: 'comercial' }
+  const valor = (campo, bruto) => (NOMES_POR_ID[campo] && bruto ? nomes[campo]?.[String(bruto)] ?? 'Cadastro removido' : bruto)
+  // Na mesma ordem dos campos na tela.
+  const mudancas = ORDEM_DOS_CAMPOS
+    .filter((campo) => (antes && campo in antes) || (depois && campo in depois))
+    .map((campo) => ({
+      campo,
+      rotulo: REGRA_DO_CAMPO[campo].rotulo,
+      tipo: tipoNaTela(campo),
+      antes: valor(campo, antes?.[campo]) ?? null,
+      depois: valor(campo, depois?.[campo]) ?? null,
+    }))
+  return { ...item, modulo: MODULO_DO_EVENTO[row.evento], mudancas }
+}
+
+router.get('/:id/historico', tratar(async (req, res) => {
+  const id = lerIdCarga(req.params.id)
+  exigir(await buscarCarga(id), 'Carga não encontrada.', 404)
+  const [{ rows }, visto] = await Promise.all([
+    db.query(
+      `SELECT a.id, a.evento, a.criado_em, a.usuario_id, a.email, a.detalhes, u.nome AS autor_nome
+         FROM auditoria a
+         LEFT JOIN usuarios u ON u.id = a.usuario_id
+        WHERE a.entidade = 'carga' AND a.entidade_id = $1 AND a.evento = ANY($2)
+        ORDER BY a.criado_em DESC, a.id DESC
+        LIMIT 200`,
+      [String(id), EVENTOS_HISTORICO],
+    ),
+    db.query('SELECT visto_em FROM carga_historico_visto WHERE usuario_id = $1 AND carga_id = $2', [req.usuario.id, id]),
+  ])
+  const vistoEm = visto.rows[0]?.visto_em ?? null
+  const nomes = await nomesDosIds(rows)
+  const itens = rows.map((row) => ({
+    ...montarEvento(row, nomes, req.usuario.id),
+    // Novidade: feita por outra pessoa depois da última vez que o usuário abriu o histórico.
+    novo: String(row.usuario_id) !== String(req.usuario.id) && (!vistoEm || row.criado_em > vistoEm),
+  }))
+  res.json({ itens, nao_vistos: itens.filter((item) => item.novo).length })
+}))
+
+// Abriu o histórico: tudo o que existe até agora passa a ser "visto" para este usuário.
+router.post('/:id/historico/visto', tratar(async (req, res) => {
+  const id = lerIdCarga(req.params.id)
+  exigir(await buscarCarga(id), 'Carga não encontrada.', 404)
+  await db.query(
+    `INSERT INTO carga_historico_visto (usuario_id, carga_id, visto_em) VALUES ($1, $2, now())
+     ON CONFLICT (usuario_id, carga_id) DO UPDATE SET visto_em = now()`,
+    [req.usuario.id, id],
+  )
+  res.json({ ok: true })
+}))
+
 router.get('/:id', tratar(async (req, res) => {
   const carga = await buscarCarga(lerIdCarga(req.params.id))
   exigir(carga, 'Carga não encontrada.', 404)
