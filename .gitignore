@@ -3,3 +3,7 @@ node_modules
 REQUIREMENTS.txt
 certs/
 .claude/
+db/usuarios-teste.local.txt
+
+# Senhas de teste locais
+*.local.txt
